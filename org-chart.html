@@ -139,8 +139,8 @@ body.panel-open #tree { min-width: calc(100% + var(--panel-width)); }
 /* Each child's line drops from the row's line to its tile. Packed boxes overlap, so the row's line is drawn once,
    from the first drop to the last, where packTree measures them. */
 /* packTree sets these on one row or branch; the ones inside it start fresh. */
-.kids > * { --line-left: 0px; --line-width: 0px; --mid: 50%; --drop: 50%; }
-.kids > .branch::after { content: ""; position: absolute; top: 0; left: var(--drop, 50%); height: 22px; border-left: 1px solid var(--conn); }
+.kids > * { --line-left: 0px; --line-width: 0px; --mid: 50%; --drop: 50%; --reach: 22px; }
+.kids > .branch::after { content: ""; position: absolute; top: 0; left: var(--drop, 50%); height: var(--reach, 22px); border-left: 1px solid var(--conn); }
 .kids::after { content: ""; position: absolute; top: 22px; left: var(--line-left, 0); width: var(--line-width, 0); border-top: 1px solid var(--conn); }
 /* Positions with no one under them, beside ones that have a team, share one column at the start of the row;
    its first tile's line reaches up to the row's line. */
@@ -301,6 +301,7 @@ table.preview, table.moves { border-collapse: collapse; width: 100%; font-size: 
 .ov-grid > .leaf::before, .ov-grid > .leaf::after { display: none; }
 .ov-grid > * { margin-left: 0 !important; margin-right: 0 !important; }
 .print-page :is(.ov-top, .ov-grid) > :is(.tile, .head), .drag-image .tile { translate: none !important; }
+.print-page :is(.ov-top, .ov-grid) > :is(.tile, .head) { margin-top: 0 !important; }
 .ov-grid::before { content: ""; position: absolute; top: -23px; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
 .ov-below { font-size: 10px; color: var(--muted); padding: 0 6px 4px; }
 @media print {
@@ -2314,6 +2315,11 @@ function packTree() {
         r.parentElement.style.removeProperty("--drop");
         for (const k of r.children) { k.style.marginLeft = ""; k.style.marginRight = ""; }
     }
+    for (const b of tree.querySelectorAll(".branch")) {
+        b.style.removeProperty("--reach");
+        b.firstElementChild.style.marginTop = "";
+        b.querySelector(":scope > .tile, :scope > .head > .tile")?.style.removeProperty("min-height");
+    }
     const anyTile = tree.querySelector(".tile");
     if (!anyTile || rows.length === 0) return;
     const scale = anyTile.getBoundingClientRect().width / anyTile.offsetWidth || 1;
@@ -2340,6 +2346,29 @@ function packTree() {
         }
         return out;
     };
+    // Line up each level: from the top down, tiles on one level start where the lowest of them starts
+    // (one with an office name above it sits lower) and stretch to the tallest, so the level below starts level too.
+    // Tiles in a column are left as they are.
+    const levels = new Map();
+    for (const b of tree.querySelectorAll(".branch")) {
+        if (b.closest(".leaf")) continue;
+        const d = depth(b);
+        if (!levels.has(d)) levels.set(d, []);
+        levels.get(d).push(b);
+    }
+    for (const d of [...levels.keys()].sort((a, b) => a - b)) {
+        const items = levels.get(d).map(b => ({b, head: b.firstElementChild, tile: b.querySelector(":scope > .tile, :scope > .head > .tile")}));
+        const rects = items.map(i => i.tile.getBoundingClientRect());
+        const top = Math.max(...rects.map(r => r.top)), tall = Math.max(...rects.map(r => r.height));
+        items.forEach((i, n) => {
+            const down = top - rects[n].top;
+            if (down > 0.5) {
+                i.head.style.marginTop = down / scale + "px";
+                i.b.style.setProperty("--reach", 22 + down / scale + "px");
+            }
+            if (tall - rects[n].height > 0.5) i.tile.style.minHeight = tall / scale + "px";
+        });
+    }
     const gap = PACK_GAP * scale, v = PACK_V * scale;
     for (const row of rows) {
         const kids = [...row.children];
