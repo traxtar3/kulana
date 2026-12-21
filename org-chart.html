@@ -200,6 +200,13 @@ body.no-offices .office-label, body.no-offices .head > .tile::before { display: 
 .tile.flash { animation: flash 1.4s ease-out; }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 6px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .drop-on { outline: 2px dashed var(--accent) !important; outline-offset: 3px; }
+#chart.drop-on { outline-offset: -4px; }
+/* Dragging a branch: it dims where it is, and a bar shows where it will land beside another tile. */
+.carried { opacity: .35; }
+#drop-bar { position: fixed; z-index: 50; pointer-events: none; background: var(--accent); border-radius: 3px; box-shadow: 0 0 0 2px var(--bg); display: none; }
+.drag-image { position: absolute; top: -1000px; left: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; }
+.drag-image .tile { box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.drag-image .drag-count { font-size: 11px; font-weight: 600; padding: 1px 9px; border-radius: 10px; background: var(--accent); color: #fff; }
 .more {
     position: absolute; z-index: 1; left: 50%; bottom: -11px; transform: translateX(-50%); white-space: nowrap;
     font-size: 10px; padding: 1px 9px; border-radius: 10px; background: var(--bg); color: var(--muted);
@@ -230,8 +237,10 @@ body.picking .tile { cursor: crosshair; }
 #person-info dt { color: var(--muted); }
 #person-info dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .controls { display: flex; flex-wrap: wrap; gap: 6px; }
-.panel-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-.panel-actions .danger { margin-left: auto; }
+/* Panel buttons on a two-column grid: the moves share a row, the rest span it. */
+.panel-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.panel-actions .wide { grid-column: 1 / -1; }
+.panel-actions .danger { margin-top: 6px; }
 #file-line { color: var(--muted); font-size: 11px; margin: 0; padding: 5px 14px; border-top: 1px solid var(--line); }
 
 /* Dialogs */
@@ -387,11 +396,8 @@ const newId = () => crypto.randomUUID?.() ??
 // Rosters write "-14N3" when an AFSC has no prefix letter. The dash is dropped.
 // Drops a leading dash, and the zero a UMD puts in front of officer AFSCs (013S4 is 13S4).
 const cleanAfsc = a => text(a).toUpperCase().replace(/\s/g, "").replace(/^-+/, "").replace(/^0(?=\d\d[A-Z])/, "");
-// Ranks in one style: UMDs spell them out (CAPT, MAJOR, TSGT); rosters use CPT, MAJ, TSG.
-const GRADE_WORDS = {CAPT: "CPT", CAPTAIN: "CPT", MAJOR: "MAJ", LTCOL: "LTC", LIEUTENANTCOLONEL: "LTC", COLONEL: "COL", BRIGGEN: "BG", BGEN: "BG",
-    MAJGEN: "MG", LTGEN: "LTG", GENERAL: "GEN", "1STLT": "1LT", "2NDLT": "2LT", CMSGT: "CMS", SMSGT: "SMS", MSGT: "MSG", TSGT: "TSG", SSGT: "SSG",
-    SPC1: "SP1", SPC2: "SP2", SPC3: "SP3", SPC4: "SP4", CMSSF: "CCM"};
-const cleanGrade = g => { const v = text(g).toUpperCase().replace(/[.\s]+/g, ""); return GRADE_WORDS[v] || v; };
+// Ranks stay as the file or you wrote them (CAPT stays CAPT); only spaces at the ends are trimmed.
+const cleanGrade = g => text(g);
 // Names as "Last, First M.". Files with a comma give LAST, FIRST MIDDLE; files without give LAST FIRST MIDDLE.
 // Suffixes such as JR and III are left off, so the same person matches across files.
 const SUFFIX = /^(JR|SR|II|III|IV|V)$/;
@@ -804,12 +810,14 @@ function freeIncumbent(latest, posId) {
 }
 const placedNote = (latest, id, number) => { const p = id && latest.people.find(x => x.id === id); if (p) say(`${personLabel(p)} came with position ${number}.`); };
 
-async function addTile(parent, fields = {}, pos = null) {
+// beside: {id, where} puts the new tile before or after that tile, as its sibling.
+async function addTile(parent, fields = {}, pos = null, beside = null) {
     const result = await attempt(() => change(latest => {
         if (parent) findTile(latest, parent);
         const person = pos ? freeIncumbent(latest, pos.id) : null;
         const t = blankTile(person ? {...fields, person} : fields, parent, latest[view]);
         latest[view].push(t);
+        if (beside) placeBeside(latest, t, findTile(latest, beside.id), beside.where);
         if (person) placedNote(latest, person, t.number);
         return {tile: t};
     }));
@@ -857,6 +865,36 @@ const moveTile = (id, parent) => attempt(async () => {
         if (t.parent === parent) return {write: false};
         t.parent = parent;
         t.order = nextOrder(latest[view].filter(x => x.id !== id), parent);
+        t.updated_at = stamp();
+        return {};
+    });
+    if (parent) { expanded.add(parent); collapsed.delete(parent); }
+});
+
+// Puts tile t beside target (where "before" or "after") among target's siblings, renumbering their order.
+function placeBeside(latest, t, target, where) {
+    t.parent = target.parent;
+    const sibs = latest[view].filter(x => x.parent === target.parent && x.id !== t.id).sort((a, b) => a.order - b.order);
+    sibs.splice(sibs.indexOf(target) + (where === "after" ? 1 : 0), 0, t);
+    sibs.forEach((x, i) => { x.order = i; });
+}
+
+// Moves a tile and everything under it: "under" another tile, or "before" or "after" it as a sibling.
+const moveTo = (id, targetId, where) => attempt(async () => {
+    picking = false;
+    let parent = null;
+    await change(latest => {
+        const t = findTile(latest, id), target = findTile(latest, targetId);
+        parent = where === "under" ? target.id : target.parent;
+        for (let a = parent ? findTile(latest, parent) : null; a; a = a.parent ? latest[view].find(x => x.id === a.parent) : null) {
+            if (a.id === id) throw new Error("A position can't report to itself or to a position under it.");
+        }
+        if (target.id === id) return {write: false};
+        if (where === "under") {
+            if (t.parent === target.id) return {write: false};
+            t.parent = target.id;
+            t.order = nextOrder(latest[view].filter(x => x.id !== id), target.id);
+        } else placeBeside(latest, t, target, where);
         t.updated_at = stamp();
         return {};
     });
@@ -2110,7 +2148,7 @@ function renderCrumbs() {
             nav.append(node("span", "›", "sep"), button(a.title || a.number || "Untitled", a.id === focus ? "crumb here" : "crumb", () => { focus = a.id; render(); }));
         }
     }
-    nav.append(node("span", "Scroll to zoom, drag open space to move. Double-click a tile to show only its branch. Drag tiles to change who they report to.", "hint"));
+    nav.append(node("span", "Scroll to zoom, drag open space to move. Double-click a tile to show only its branch. Drag a tile onto another to put it underneath, or onto its edge to put it beside.", "hint"));
 }
 
 function tileEl(t) {
@@ -2397,13 +2435,13 @@ function renderPanel(force = false) {
     warnings.id = "warnings";
     const info = node("div");
     info.id = "person-info";
-    const actions = node("div", undefined, "controls panel-actions");
+    const actions = node("div", undefined, "panel-actions");
     actions.append(
-        button("Add a position under this", "primary", () => addTile(t.id)),
-        button("Show only this branch", "", () => { focus = t.id; render(); centerChart(); }),
+        button("Add a position under this", "primary wide", () => addTile(t.id)),
+        button("Show only this branch", "wide", () => { focus = t.id; render(); centerChart(); }),
         button("Move earlier", "", () => reorder(t.id, -1)),
         button("Move later", "", () => reorder(t.id, 1)),
-        button("Remove from chart", "danger", () => deleteFlow(t)));
+        button("Remove from chart", "danger wide", () => deleteFlow(t)));
     panel.append(head, reports, fields, warnings, info, actions);
     renderWarnings(t);
 }
@@ -2535,16 +2573,56 @@ function renderFound() {
 
 let marked = null;
 const mark = target => { if (marked !== target) { marked?.classList.remove("drop-on"); marked = target; target?.classList.add("drop-on"); } };
+const dropBar = node("div");
+dropBar.id = "drop-bar";
+document.body.append(dropBar);
+// Shows the insertion bar beside a tile, or hides it.
+function showBar(tileEl, where, vertical) {
+    if (!tileEl || where === "under") { dropBar.style.display = "none"; return; }
+    const r = tileEl.getBoundingClientRect(), t = 4;
+    Object.assign(dropBar.style, vertical
+        ? {display: "block", left: `${r.left}px`, width: `${r.width}px`, height: `${t}px`, top: `${(where === "before" ? r.top - 7 : r.bottom + 3)}px`}
+        : {display: "block", top: `${r.top}px`, height: `${r.height}px`, width: `${t}px`, left: `${(where === "before" ? r.left - 8 : r.right + 4)}px`});
+}
+const clearMarks = () => { mark(null); showBar(null); };
 
+// Is tile id inside the branch that starts at top (top included)?
+function inBranch(id, top) {
+    for (let t = ix.byId.get(id); t; t = t.parent ? ix.byId.get(t.parent) : null) if (t.id === top) return true;
+    return false;
+}
+
+// Where a drop would land: {tile, el, where} with where "under", "before" or "after"; {top} for top level;
+// {blocked} over the dragged branch itself; null elsewhere. A tile's outer quarter (left and right, or top and
+// bottom in a stacked column) puts a dragged tile or position beside it; the middle puts it underneath.
 function dropTarget(event) {
     if (!dragging) return null;
     const tile = event.target.closest?.(".tile");
-    if (tile) return dragging.kind === "tile" && tile.dataset.id === dragging.id ? null : {tile: tile.dataset.id, el: tile};
+    if (tile && tile.closest("#tree")) {
+        if (dragging.kind === "tile" && inBranch(tile.dataset.id, dragging.id)) return {blocked: true};
+        let where = "under";
+        const vertical = Boolean(tile.closest(".leaf"));
+        if (dragging.kind !== "person") {
+            const r = tile.getBoundingClientRect();
+            const at = vertical ? (event.clientY - r.top) / r.height : (event.clientX - r.left) / r.width;
+            where = at < 0.25 ? "before" : at > 0.75 ? "after" : "under";
+        }
+        return {tile: tile.dataset.id, el: tile, where, vertical};
+    }
     const top = event.target.closest?.('[data-drop="top"]');
     if (top && dragging.kind === "tile") return {top: true, el: top};
     const chart = event.target.closest?.("#chart");
-    if (chart && (dragging.kind === "position" || dragging.kind === "person")) return {top: true, el: chart};
+    if (chart) return {top: true, el: chart};
     return null;
+}
+
+// While dragging near the chart's edges, scroll it; dragover keeps firing while the pointer rests there.
+function edgeScroll(event) {
+    const chart = el("chart"), r = chart.getBoundingClientRect(), zone = 60, speed = 18;
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) return;
+    const push = (d, size) => d < zone ? -Math.ceil(speed * (1 - d / zone)) : size - d < zone ? Math.ceil(speed * (1 - (size - d) / zone)) : 0;
+    const dx = push(event.clientX - r.left, r.width), dy = push(event.clientY - r.top, r.height);
+    if (dx || dy) chart.scrollBy(dx, dy);
 }
 
 document.addEventListener("dragstart", event => {
@@ -2554,16 +2632,39 @@ document.addEventListener("dragstart", event => {
     else return;
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", "");
+    if (!tile) return;
+    // The drag picture: the tile, and how many positions come with it.
+    const n = stats(tile.dataset.id).total, img = node("div", undefined, "drag-image"), copy = tile.cloneNode(true);
+    copy.querySelectorAll(".more").forEach(m => m.remove());
+    copy.classList.remove("selected", "drop-on");
+    img.append(copy);
+    if (n) img.append(node("div", `+ ${n} below`, "drag-count"));
+    document.body.append(img);
+    event.dataTransfer.setDragImage(img, 30, 20);
+    const branchEl = tile.closest(".leaf") || tile.closest(".branch");
+    setTimeout(() => { img.remove(); if (dragging) branchEl?.classList.add("carried"); }, 0);
 });
-document.addEventListener("dragend", () => { dragging = null; mark(null); });
+document.addEventListener("dragend", () => {
+    dragging = null;
+    clearMarks();
+    document.querySelectorAll(".carried").forEach(x => x.classList.remove("carried"));
+});
 document.addEventListener("dragover", event => {
     if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); return; }  // Otherwise the browser opens the file.
+    if (!dragging) return;
+    edgeScroll(event);
     const target = dropTarget(event);
-    mark(target?.el || null);
-    if (!target) return;
+    if (!target || target.blocked) {
+        clearMarks();
+        if (target?.blocked) { event.preventDefault(); event.dataTransfer.dropEffect = "none"; }
+        return;
+    }
+    mark(target.where && target.where !== "under" ? null : target.el);
+    showBar(target.el, target.where, target.vertical);
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
 });
+document.addEventListener("dragleave", event => { if (!event.relatedTarget) clearMarks(); });
 document.addEventListener("drop", async event => {
     if (event.dataTransfer.files.length) {
         event.preventDefault();
@@ -2571,11 +2672,12 @@ document.addEventListener("drop", async event => {
         return;
     }
     const target = dropTarget(event), d = dragging;
-    mark(null);
+    clearMarks();
+    document.querySelectorAll(".carried").forEach(x => x.classList.remove("carried"));
     dragging = null;
-    if (!target || !d) return;
+    if (!target || target.blocked || !d) return;
     event.preventDefault();
-    if (d.kind === "tile") return moveTile(d.id, target.top ? null : target.tile);
+    if (d.kind === "tile") return target.top ? moveTile(d.id, null) : moveTo(d.id, target.tile, target.where);
     if (d.kind === "person") {
         const p = ix.people.get(d.id);
         if (p) return personDrop(target, p);
@@ -2585,6 +2687,7 @@ document.addEventListener("drop", async event => {
         if (!pos) return;
         if (target.top) return addTile(null, fromPosition(pos), pos);
         const t = ix.byId.get(target.tile);
+        if (target.where !== "under") return addTile(t.parent, fromPosition(pos), pos, {id: t.id, where: target.where});
         if (!t.number) return fillFromPosition(t.id, pos);
         return addTile(t.id, fromPosition(pos), pos);
     }
