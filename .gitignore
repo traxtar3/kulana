@@ -1,0 +1,5 @@
+# The chart holds names. Everything is ignored unless it is listed here.
+/*
+!/.gitignore
+!/README.md
+!/org-chart.html

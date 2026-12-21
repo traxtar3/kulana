@@ -1,0 +1,2847 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No internet access: only this page and the data file next to it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Org Chart</title>
+<style>
+:root {
+    --panel-width: 360px;
+    color-scheme: dark;
+    --bg: #0d1117; --panel: #161b22; --input: #0d1117; --button: #21262d;
+    --hover: #1b2430; --selected: #1f3350; --line: #30363d; --text: #e6edf3; --muted: #9aa4af;
+    --accent: #79c0ff; --cobalt: #1f6feb; --warning: #e4b65f; --danger: #ff8585; --good: #63c899;
+    --band: #1c2b47; --tile-line: #3b4a63; --conn: #56657a; --stripe: #222a35; --unf-band: #34302a;
+}
+.light {
+    color-scheme: light;
+    --bg: #f4f6fb; --panel: #fff; --input: #fff; --button: #eef1f4; --hover: #eef3fb; --selected: #ddeeff;
+    --line: #cbd3db; --text: #1f2328; --muted: #57606a; --accent: #0860ca; --cobalt: #0860ca;
+    --warning: #9a6200; --danger: #b92525; --good: #1a7034;
+    --band: #c9d6ff; --tile-line: #59606b; --conn: #6b7280; --stripe: #eceef1; --unf-band: #e3e0d8;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+    margin: 0; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+button {
+    cursor: pointer; background: var(--button); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; font-weight: 500; line-height: 1.3;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--cobalt); border-color: var(--cobalt); color: #fff; font-weight: 650; }
+button.danger { color: var(--danger); background: transparent; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); font-size: 12px; text-align: left; }
+button.link:hover { text-decoration: underline; }
+input:not([type="checkbox"]), textarea, select {
+    background: var(--input); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px;
+}
+:is(input, textarea, select):focus { border-color: var(--accent); outline: none; }
+
+/* Top bar */
+#top {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 14px;
+    background: var(--panel); border-top: 3px solid var(--cobalt); border-bottom: 1px solid var(--line);
+}
+body.proposed #top { border-top-color: var(--warning); }
+h1 { font-size: 18px; margin: 0 8px 0 0; letter-spacing: -.01em; }
+.switch { display: flex; }
+.switch button { border-radius: 0; }
+.switch button:first-child { border-radius: 6px 0 0 6px; }
+.switch button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.switch button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); color: var(--accent); position: relative; }
+body.proposed #plan-proposed[aria-pressed="true"] { background: var(--warning); border-color: var(--warning); color: #000; }
+.search { position: relative; flex: 0 1 280px; }
+.search input { width: 100%; }
+#found {
+    position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max(100%, 380px); max-height: 60vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px #0006; padding: 4px;
+}
+#found .hit { display: block; width: 100%; text-align: left; border: 0; background: transparent; font-size: 12px; padding: 6px 8px; }
+#found .hit:hover, #found .hit:focus { background: var(--hover); }
+#found .none { padding: 6px 8px; color: var(--muted); font-size: 12px; }
+#top label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.spacer { flex: 1; }
+#theme { background: transparent; color: var(--muted); }
+
+#file-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 10px 12px;
+    background: var(--panel); border: 1px solid var(--warning); border-radius: 8px;
+}
+#file-bar p { margin: 0; flex: 1 1 260px; }
+#file-bar .where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+#file-bar code { color: var(--text); overflow-wrap: anywhere; user-select: all; }
+#notice { color: var(--warning); margin: 8px 14px 0; font-size: 13px; }
+#notice:empty { display: none; }
+#issues { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+#issues:empty { display: none; }
+.row[data-kind="person"] { cursor: pointer; }
+.plan-note { font-size: 12px; font-weight: 700; color: #000; background: var(--warning); padding: 3px 10px; border-radius: 20px; }
+
+/* Three columns */
+#layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) auto; }
+
+#lists { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 9px 6px; color: var(--muted); }
+.tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.list-tools { padding: 8px 10px; display: grid; gap: 7px; border-bottom: 1px solid var(--line); }
+.list-tools input { width: 100%; }
+.filters { display: flex; flex-wrap: wrap; gap: 5px; }
+.filters button { font-size: 11px; padding: 2px 8px; border-radius: 20px; color: var(--muted); }
+.filters button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); color: var(--accent); }
+#list-rows { flex: 1; overflow-y: auto; }
+.row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: grab; font-size: 12px; }
+.row:hover { background: var(--hover); }
+.row .main { flex: 1; min-width: 0; }
+.row .main div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: var(--muted); font-size: 11px; }
+.row.gone .main div:first-child { text-decoration: line-through; color: var(--muted); }
+.badge { flex: none; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 3px; color: var(--muted); border: 1px solid var(--line); }
+.badge.on { color: var(--good); border-color: var(--good); }
+.badge.twice { color: #000; background: var(--warning); border-color: var(--warning); }
+.badge.unf { border-style: dashed; }
+.row .x { flex: none; padding: 0 6px; font-size: 12px; color: var(--danger); background: transparent; border: 0; }
+.list-empty { padding: 14px 12px; color: var(--muted); font-size: 12px; }
+.list-foot { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+
+#chart-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 7px 14px; font-size: 12px; border-bottom: 1px solid var(--line); }
+.crumb { font-size: 12px; padding: 2px 8px; background: transparent; }
+.crumb.here { color: var(--accent); border-color: var(--accent); }
+.sep { color: var(--muted); }
+#crumbs .hint { color: var(--muted); margin-left: auto; font-size: 11px; }
+#chart { flex: 1; overflow: auto; cursor: grab; }
+#chart.panning { cursor: grabbing; }
+#tree { display: flex; justify-content: center; width: max-content; min-width: 100%; padding: 26px 30px 60px; }
+/* The panel takes its width from the chart. Widening the tree by the same amount keeps every tile where it was. */
+body.panel-open #tree { min-width: calc(100% + var(--panel-width)); }
+.empty-chart { margin: 60px auto; max-width: 420px; text-align: center; color: var(--muted); display: grid; gap: 12px; justify-items: center; }
+
+/* The tree. Each branch is a tile with its children below; connectors are borders. */
+.forest { display: flex; gap: 36px; align-items: flex-start; }
+.branch { display: flex; flex-direction: column; align-items: center; }
+.kids { display: flex; justify-content: center; padding-top: 22px; position: relative; }
+.kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
+.kids > .branch { position: relative; padding: 22px 6px 0; }
+.kids > .branch::before, .kids > .branch::after {
+    content: ""; position: absolute; top: 0; width: 50%; height: 22px; border-top: 1px solid var(--conn);
+}
+.kids > .branch::before { right: 50%; }
+.kids > .branch::after { left: 50%; border-left: 1px solid var(--conn); }
+.kids > .branch:first-child::before, .kids > .branch:last-child::after { border-top: 0; }
+/* When every child is a leaf they stack in a column, so wide sections stay narrow. */
+.branch.stacked { align-items: flex-start; }
+.branch.stacked > .tile, .branch.stacked > .head { margin: 0 14px; }
+.stack { display: flex; flex-direction: column; gap: 8px; padding: 20px 0 0 28px; }
+.leaf { position: relative; }
+.leaf::before { content: ""; position: absolute; left: -7px; top: 50%; width: 7px; border-top: 1px solid var(--conn); }
+/* Each leaf draws the line down its own height and the gap below; the last stops at its middle. */
+.leaf::after { content: ""; position: absolute; left: -7px; top: 0; height: calc(100% + 8px); border-left: 1px solid var(--conn); }
+.leaf:first-child::after { top: -20px; height: calc(100% + 28px); }
+.leaf:last-child::after { height: 50%; }
+.leaf:first-child:last-child::after { height: calc(50% + 20px); }
+
+/* Where an office starts, a small box with its name sits on the line just above that tile. */
+.head { display: flex; flex-direction: column; align-items: center; }
+.office-label {
+    position: relative; max-width: 186px; margin-bottom: 6px; padding: 1px 8px;
+    font-size: 10px; font-weight: 700; letter-spacing: .03em; line-height: 14px; border-radius: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #0d1117; background: var(--office);
+}
+.head > .office-label + .tile::before { content: ""; position: absolute; left: 50%; top: -7px; height: 6px; border-left: 1px solid var(--conn); }
+/* In a column the side line meets the tile, not the name above it (16px name + 6px gap). */
+body:not(.no-offices) .leaf.labeled::before { top: calc(50% + 11px); }
+body:not(.no-offices) .leaf.labeled:last-child::after { height: calc(50% + 11px); }
+body:not(.no-offices) .leaf.labeled:first-child:last-child::after { height: calc(50% + 31px); }
+body.no-offices .office-label, body.no-offices .head > .tile::before { display: none; }
+
+.tile {
+    position: relative; width: 186px; background: var(--panel); border: 1px solid var(--tile-line); border-radius: 6px;
+    font-size: 12px; line-height: 1.3; text-align: center; cursor: pointer; user-select: none;
+}
+.tile:hover { background: var(--hover); }
+.t-top {
+    display: flex; justify-content: space-between; gap: 6px; padding: 4px 8px; font-size: 11px; font-weight: 650;
+    background: var(--band); border-bottom: 1px solid var(--tile-line); border-radius: 5px 5px 0 0; font-variant-numeric: tabular-nums;
+}
+.t-top span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-title {
+    padding: 6px 8px 2px; font-weight: 650; min-height: 34px; display: flex; align-items: center; justify-content: center;
+    overflow-wrap: anywhere;
+}
+.t-name { padding: 1px 8px 8px; overflow-wrap: anywhere; }
+.faint, .t-name.empty { color: var(--muted); font-style: italic; font-weight: 400; }
+.t-name.gone { color: var(--danger); }
+.t-name.twice { text-decoration: underline wavy var(--warning); text-underline-offset: 3px; }
+.t-flags { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 0 6px 7px; }
+.flag { font-size: 9px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px; border-radius: 3px; background: var(--button); color: var(--muted); }
+.flag.dup { background: var(--warning); color: #000; }
+.flag.loss { color: var(--danger); }
+.flag.gain { color: var(--accent); }
+.row .sub .loss { color: var(--danger); }
+.row .sub .gain { color: var(--accent); }
+.flag.afsc { color: var(--warning); }
+.flag.changed, .flag.new { color: var(--good); }
+.tile.dup { border-color: var(--warning); box-shadow: 0 0 0 2px var(--warning); }
+.tile.unfunded { border-style: dashed; background: repeating-linear-gradient(135deg, var(--panel) 0 7px, var(--stripe) 7px 14px); }
+.tile.unfunded .t-top { background: var(--unf-band); }
+.tile.changed { border-left: 4px solid var(--good); }
+.tile.selected { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tile.flash { animation: flash 1.4s ease-out; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 6px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.drop-on { outline: 2px dashed var(--accent) !important; outline-offset: 3px; }
+.more {
+    position: absolute; z-index: 1; left: 50%; bottom: -11px; transform: translateX(-50%); white-space: nowrap;
+    font-size: 10px; padding: 1px 9px; border-radius: 10px; background: var(--bg); color: var(--muted);
+}
+body.picking .tile { cursor: crosshair; }
+
+/* Side panel */
+#panel { width: var(--panel-width); overflow-y: auto; padding: 14px 16px 30px; border-left: 1px solid var(--line); background: var(--panel); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.panel-head h2 { font-size: 15px; margin: 0; }
+.close { background: transparent; border: 0; font-size: 18px; padding: 0 6px; color: var(--muted); }
+.reports { font-size: 12px; color: var(--muted); display: grid; gap: 6px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.reports strong { color: var(--text); font-weight: 600; }
+.fields { display: grid; gap: 10px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 11px; color: var(--muted); }
+.field :is(input, textarea) { width: 100%; }
+.field textarea { resize: vertical; }
+.with-button { display: flex; gap: 6px; }
+.with-button input { flex: 1; min-width: 0; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#warnings { display: grid; gap: 6px; margin-top: 12px; }
+.warn { font-size: 12px; color: var(--warning); border-left: 3px solid var(--warning); padding: 3px 0 3px 8px; display: grid; gap: 2px; }
+.warn.info { color: var(--muted); border-left-color: var(--line); }
+#person-info { margin-top: 12px; font-size: 12px; color: var(--muted); }
+#person-info dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px 0 0; }
+#person-info dt { color: var(--muted); }
+#person-info dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.panel-actions .danger { margin-left: auto; }
+#file-line { color: var(--muted); font-size: 11px; margin: 0; padding: 5px 14px; border-top: 1px solid var(--line); }
+
+/* Dialogs */
+dialog {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+    padding: 22px; max-height: 88vh; overflow-y: auto; box-shadow: 0 14px 45px #0006;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h2 { font-size: 16px; margin: 0 0 10px; }
+.ask { width: 440px; max-width: calc(100vw - 48px); line-height: 1.55; }
+.ask p { margin: 0 0 20px; white-space: pre-line; }
+.ask form { display: grid; gap: 12px; }
+.ask .controls { justify-content: flex-end; }
+/* The Import kind picker: one row per kind. */
+.kinds { display: grid; gap: 6px; margin: -8px 0 16px; }
+.kind { display: grid; gap: 1px; text-align: left; padding: 9px 12px; border-radius: 6px; line-height: 1.4; }
+.kind b { font-size: 13px; font-weight: 650; }
+.kind span { font-size: 12px; color: var(--muted); }
+
+.sure { background: #853535 !important; border-color: #853535 !important; color: #fff !important; }
+.mapper { width: min(760px, 94vw); }
+.mapper .map-grid { display: grid; grid-template-columns: 180px 1fr; gap: 8px 12px; align-items: center; margin: 12px 0; font-size: 13px; }
+.mapper .note { font-size: 12px; color: var(--muted); margin: 6px 0; }
+.mapper details { margin: 10px 0; font-size: 12px; }
+.mapper .keep { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; margin-top: 8px; }
+table.preview, table.moves { border-collapse: collapse; width: 100%; font-size: 12px; margin: 8px 0 16px; }
+:is(.preview, .moves) :is(th, td) { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+:is(.preview, .moves) th { color: var(--muted); font-weight: 600; }
+.moves-dialog { width: min(900px, 94vw); }
+
+#print-pages { display: none; }
+#print-pages.measuring { display: block; position: absolute; left: -100000px; top: 0; visibility: hidden; }
+.print-page .forest { width: max-content; }
+.print-page h2 { font-size: 14px; margin: 0 0 8px; }
+/* The overview: each top position over a grid of the positions right under it, so a long row wraps. */
+.print-page .forest.wrapped { flex-direction: column; align-items: center; gap: 30px; }
+.ov-top { display: flex; flex-direction: column; align-items: center; }
+.ov-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 12px; max-width: 1150px;
+    margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--conn); position: relative; }
+.ov-grid::before { content: ""; position: absolute; top: -23px; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
+.ov-below { font-size: 10px; color: var(--muted); padding: 0 6px 4px; }
+@media print {
+    body.paged #chart, body.paged #crumbs { display: none !important; }
+    body.paged #print-pages { display: block; }
+    .print-page { break-after: page; }
+    .print-page:last-child { break-after: auto; }
+    :root, :root.light {
+        --bg: #fff; --panel: #fff; --text: #000; --muted: #444; --band: #dfe6ff; --tile-line: #555; --conn: #555;
+        --stripe: #eee; --unf-band: #e8e4da; --warning: #8a5a00; --good: #1a7034; --accent: #0860ca;
+    }
+    #top, #lists, #panel, #issues, #file-bar, #notice, #file-line, .more, #crumbs .hint, #crumbs .sep:first-of-type ~ * .hint { display: none !important; }
+    body { display: block; height: auto; overflow: visible; }
+    #layout { display: block; }
+    #chart { overflow: visible; }
+    body.panel-open #tree, #tree { min-width: 0; padding: 6px 0 0; justify-content: flex-start; }
+    #crumbs { border: 0; }
+    .crumb { border: 0; padding: 0; }
+    .tile { break-inside: avoid; }
+    .office-label { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .tile.selected { outline: 0; }
+    @page { size: landscape; margin: 10mm; }
+}
+</style>
+<script>
+// Before the page is drawn, so the light theme never flashes dark. Each browser remembers its choice.
+"use strict";
+let theme = "dark";
+function setTheme(name) {
+    theme = name === "light" ? "light" : "dark";
+    document.documentElement.className = theme === "light" ? "light" : "";
+}
+try { setTheme(localStorage.getItem("org-chart-theme")); } catch { /* Storage is off: start dark. */ }
+</script>
+</head>
+<body>
+<header id="top">
+    <h1>Org Chart</h1>
+    <div class="switch" role="group" aria-label="Which chart">
+        <button type="button" id="plan-current" aria-pressed="true">Current</button>
+        <button type="button" id="plan-proposed" aria-pressed="false" title="Plan moves on a copy of the current chart">Proposed</button>
+    </div>
+    <button type="button" id="moves" hidden>Moves</button>
+    <div class="search">
+        <input id="find" type="search" placeholder="Find a name, position number, AFSC or title" autocomplete="off">
+        <div id="found" hidden></div>
+    </div>
+    <label>Levels
+        <select id="depth"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="99">All</option></select>
+    </label>
+    <label>Zoom
+        <select id="zoom" title="Or scroll the wheel over the chart"></select>
+    </label>
+    <label title="Show each office's name in a small box above the tile where it starts"><input type="checkbox" id="offices" checked> Offices</label>
+    <span class="spacer"></span>
+    <button type="button" id="import" title="A roster, a position list, both in one file, or a chart exported from this page">Import</button>
+    <button type="button" id="export">Export CSV</button>
+    <button type="button" id="print">Print</button>
+    <button type="button" id="theme" title="Light or dark">◐</button>
+</header>
+<div id="file-bar" hidden><p></p></div>
+<p id="notice" role="status"></p>
+<div id="issues"></div>
+<div id="layout">
+    <aside id="lists">
+        <div class="tabs">
+            <button type="button" id="tab-people" aria-pressed="true">People</button>
+            <button type="button" id="tab-positions" aria-pressed="false">Positions</button>
+        </div>
+        <div class="list-tools">
+            <input id="list-search" type="search" placeholder="Filter this list" autocomplete="off">
+            <div class="filters" id="list-filters"></div>
+        </div>
+        <div id="list-rows"></div>
+        <div class="list-foot" id="list-foot"></div>
+    </aside>
+    <section id="chart-area">
+        <nav id="crumbs" aria-label="Branch"></nav>
+        <div id="chart"><div id="tree"></div></div>
+        <div id="print-pages"></div>
+    </section>
+    <aside id="panel" hidden></aside>
+</div>
+<p id="file-line" hidden><span></span> <button type="button" class="link" id="other-file">Use a different folder</button></p>
+<datalist id="people-names"></datalist>
+<datalist id="pos-numbers"></datalist>
+<datalist id="office-names"></datalist>
+<input type="file" id="import-file" accept=".xlsx,.xlsm,.csv,.txt" hidden>
+<script>
+"use strict";
+const FILE_NAME = "org-chart-data.json";
+const el = id => document.getElementById(id);
+const stamp = () => new Date().toISOString();
+const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const text = v => v == null ? "" : String(v).trim();
+const list = v => Array.isArray(v) ? v : [];
+// Position numbers match without leading zeros: a UMD's 000013216K is a UPMR's 00013216K.
+const numKey = n => text(n).toUpperCase().replace(/[\s.]/g, "").replace(/^0+(?=.)/, "");
+// Position numbers show as #######.#X: seven digits, a period, then the last two characters (such as 6K).
+// 000013216K and 00013216K both become 0001321.6K. Anything else stays as typed.
+function formatPos(n) {
+    const v = text(n).toUpperCase().replace(/[\s.]/g, "");
+    const m = /^(\d+)(\d[A-Z])$/.exec(v);
+    if (!m) return text(n).toUpperCase();
+    const head = m[1].replace(/^0+(?=\d)/, "");
+    return head.length > 7 ? text(n).toUpperCase() : `${head.padStart(7, "0")}.${m[2]}`;
+}
+// crypto.randomUUID only exists on secure pages; some browsers don't count a file opened from disk.
+const newId = () => crypto.randomUUID?.() ??
+    "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+// Rosters write "-14N3" when an AFSC has no prefix letter. The dash is dropped.
+// Drops a leading dash, and the zero a UMD puts in front of officer AFSCs (013S4 is 13S4).
+const cleanAfsc = a => text(a).toUpperCase().replace(/\s/g, "").replace(/^-+/, "").replace(/^0(?=\d\d[A-Z])/, "");
+// Ranks in one style: UMDs spell them out (CAPT, MAJOR, TSGT); rosters use CPT, MAJ, TSG.
+const GRADE_WORDS = {CAPT: "CPT", CAPTAIN: "CPT", MAJOR: "MAJ", LTCOL: "LTC", LIEUTENANTCOLONEL: "LTC", COLONEL: "COL", BRIGGEN: "BG", BGEN: "BG",
+    MAJGEN: "MG", LTGEN: "LTG", GENERAL: "GEN", "1STLT": "1LT", "2NDLT": "2LT", CMSGT: "CMS", SMSGT: "SMS", MSGT: "MSG", TSGT: "TSG", SSGT: "SSG",
+    SPC1: "SP1", SPC2: "SP2", SPC3: "SP3", SPC4: "SP4", CMSSF: "CCM"};
+const cleanGrade = g => { const v = text(g).toUpperCase().replace(/[.\s]+/g, ""); return GRADE_WORDS[v] || v; };
+// Names as "Last, First M.". Files with a comma give LAST, FIRST MIDDLE; files without give LAST FIRST MIDDLE.
+// Suffixes such as JR and III are left off, so the same person matches across files.
+const SUFFIX = /^(JR|SR|II|III|IV|V)$/;
+const capWord = w => w.toLowerCase().replace(/(^|[-'\u2019])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^Mc(\p{L})/u, (m, b) => "Mc" + b.toUpperCase());
+function formatName(raw) {
+    const s = text(raw).replace(/\./g, " ").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    let last, rest;
+    if (s.includes(",")) {
+        const i = s.indexOf(",");
+        last = s.slice(0, i).trim().split(" ").filter((w, n) => !(n > 0 && SUFFIX.test(w.toUpperCase())));
+        rest = s.slice(i + 1).replace(/,/g, " ").split(" ").filter(Boolean);
+    } else {
+        const w = s.split(" ");
+        last = [w.shift()];
+        rest = w;
+    }
+    rest = rest.filter(w => !SUFFIX.test(w.toUpperCase()));
+    const [first = "", middle = ""] = rest;
+    return last.map(capWord).join(" ") + (first ? ", " + capWord(first) : "") + (middle ? " " + middle[0].toUpperCase() + "." : "");
+}
+const nameKey = n => formatName(n).toUpperCase();
+// The words of a name, with hyphens counted as spaces: "Van Allen, Peter Q." is VAN ALLEN PETER Q.
+const nameWords = n => formatName(n).toUpperCase().replace(/[.,']/g, "").split(/[\s-]+/).filter(Boolean);
+// Two spellings of one name, such as a roster's "VAN ALLEN, PETER Q" and a UPMR's "VAN ALLEN PETER Q"
+// (read as "Van, Allen P."), or SMITH-JONES and SMITH JONES: the words line up, and a single letter matches a
+// word it starts. Used only when no name matches exactly, and only when one person fits.
+function sameName(a, b) {
+    let x = nameWords(a), y = nameWords(b);
+    if (x.length > y.length) [x, y] = [y, x];
+    if (x.length < 2) return false;
+    return x.every((w, i) => w === y[i] || (w.length === 1 && y[i].startsWith(w)) || (y[i].length === 1 && w.startsWith(y[i])));
+}
+// The person in the page with this name: an exact match first, then the one person whose name is close enough.
+function findPerson(people, name) {
+    const k = nameKey(name), exact = people.filter(p => nameKey(p.name) === k);
+    if (exact.length) return exact.find(p => !p.gone) || exact[0];
+    for (const pool of [people.filter(p => !p.gone), people]) {
+        const close = pool.filter(p => sameName(p.name, name));
+        if (close.length === 1) return close[0];
+        if (close.length > 1) return null;
+    }
+    return null;
+}
+
+let data = null, handle = null, folder = null, remembered = null, beside = false, size = 0;
+let queue = Promise.resolve(), pending = 0;
+let view = "current", focus = null, depth = 3, selected = null, picking = false;
+const expanded = new Set(), collapsed = new Set();
+let listTab = "people", listFilter = "all", dragging = null, ix = null, panelFor = null, panelSeen = null;
+
+/* ---------- The data file ----------
+   orgChartData({...}) so the page can load it as a script when it opens. One record per line. */
+
+function strings(o) {
+    const out = {};
+    if (o && typeof o === "object" && !Array.isArray(o)) {
+        for (const [k, v] of Object.entries(o)) if (v != null && v !== "") out[String(k)] = String(v);
+    }
+    return out;
+}
+
+function cleanTiles(raw) {
+    const tiles = list(raw).filter(t => typeof t?.id === "string").map(t => ({
+        id: t.id, parent: typeof t.parent === "string" ? t.parent : null, order: Number(t.order) || 0,
+        number: formatPos(t.number), afsc: text(t.afsc), grade: text(t.grade), title: text(t.title), section: text(t.section),
+        person: typeof t.person === "string" ? t.person : null, description: String(t.description ?? ""),
+        unfunded: Boolean(t.unfunded), updated_at: text(t.updated_at)
+    }));
+    const byId = new Map(tiles.map(t => [t.id, t]));
+    for (const t of tiles) if (t.parent && !byId.has(t.parent)) t.parent = null;
+    for (const t of tiles) {  // A damaged file could loop; cut the loop where it closes.
+        const seen = new Set([t.id]);
+        for (let p = t.parent; p; p = byId.get(p)?.parent ?? null) {
+            if (p === t.id) { t.parent = null; break; }
+            if (seen.has(p)) break;
+            seen.add(p);
+        }
+    }
+    return tiles;
+}
+
+function checked(raw) {
+    if (raw?.app !== "org-chart" || typeof raw.id !== "string") throw new Error("That isn't an org chart data file.");
+    if (raw.version > 1) throw new Error("That data file was made by a newer version of this page.");
+    const people = list(raw.people).filter(p => typeof p?.id === "string").map(p => ({
+        id: p.id, name: formatName(p.name), grade: text(p.grade), afsc: text(p.afsc), extra: strings(p.extra),
+        gone: Boolean(p.gone), manual: Boolean(p.manual),
+        projected: ["gain", "loss"].includes(p.projected) ? p.projected : "", projected_date: text(p.projected_date), projected_note: text(p.projected_note),
+        projected_from: p.projected_from === "rnltd" ? "rnltd" : ""
+    }));
+    const positions = list(raw.positions).filter(p => typeof p?.id === "string").map(p => ({
+        id: p.id, number: formatPos(p.number), afsc: text(p.afsc), grade: text(p.grade), unfunded: Boolean(p.unfunded),
+        office: text(p.office), extra: strings(p.extra), gone: Boolean(p.gone), manual: Boolean(p.manual),
+        incumbents: list(p.incumbents).filter(x => typeof x === "string")
+    }));
+    return {
+        app: "org-chart", version: 1, id: raw.id, saved_at: text(raw.saved_at),
+        people_as_of: text(raw.people_as_of), positions_as_of: text(raw.positions_as_of),
+        people, positions, current: cleanTiles(raw.current), proposed: Array.isArray(raw.proposed) ? cleanTiles(raw.proposed) : null
+    };
+}
+
+function decode(body) {
+    const inside = body.match(/^\s*orgChartData\(([\s\S]*)\)\s*;?\s*$/);
+    let raw;
+    try { raw = JSON.parse(inside ? inside[1] : body); }
+    catch { throw new Error("That isn't an org chart data file, or it is damaged. Nothing was changed."); }
+    return checked(raw);
+}
+
+function encode(d) {
+    const {people, positions, current, proposed, ...head} = d;
+    const part = (name, rows) => `"${name}":` + (rows ? `[\n${rows.map(r => JSON.stringify(r)).join(",\n")}\n]` : "null");
+    return `orgChartData(${JSON.stringify(head).slice(0, -1)},\n` +
+        [part("people", people), part("positions", positions), part("current", current), part("proposed", proposed)].join(",\n") + "})\n";
+}
+
+let incoming = null;
+window.orgChartData = raw => { incoming = raw; };
+function loadNeighbor() {
+    return new Promise(resolve => {
+        const script = document.createElement("script");
+        const end = result => { script.remove(); resolve(result); };
+        incoming = null;
+        script.onerror = () => end({found: false});
+        script.onload = () => {
+            const raw = incoming;
+            incoming = null;
+            try { end({found: true, data: checked(raw)}); }
+            catch (error) { end({found: true, error: raw ? error.message : `${FILE_NAME} is next to this page but can't be read. It may be damaged.`}); }
+        };
+        script.src = `${FILE_NAME}?t=${Date.now()}`;
+        document.head.append(script);
+    });
+}
+
+async function readFrom(file) {
+    let body;
+    try { body = await (await file.getFile()).text(); }
+    catch (error) {
+        throw new Error(error.name === "NotFoundError" ? "The data file was moved, renamed or deleted." : `The data file couldn't be read (${error.name}).`);
+    }
+    return {data: decode(body), size: new Blob([body]).size};
+}
+
+async function writeTo(file, d) {
+    const body = encode(d);
+    let out;
+    try {
+        out = await file.createWritable();
+        await out.write(body);
+        await out.close();  // The old file stays whole until this finishes.
+    } catch (error) {
+        await out?.abort().catch(() => {});
+        throw new Error(`Not saved. The browser couldn't write to the data file (${error.name}). Try again.`);
+    }
+    return new Blob([body]).size;
+}
+
+/* ---------- Remembering the file on this computer ---------- */
+
+function store(mode, work) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open("org-chart-files", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("files");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const tx = open.result.transaction("files", mode);
+            const request = work(tx.objectStore("files"));
+            tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+            tx.onerror = tx.onabort = () => { open.result.close(); reject(tx.error); };
+        };
+    });
+}
+const recall = () => store("readonly", s => s.get(location.pathname)).catch(() => null);
+const remember = file => store("readwrite", s => s.put(file, location.pathname)).catch(() => {});
+
+/* ---------- Connecting ---------- */
+
+const pickerTypes = [{description: "Org chart data", accept: {"application/json": [".json"]}}];
+const canSave = typeof window.showOpenFilePicker === "function";
+
+async function permitted(target) {
+    if (await target.queryPermission({mode: "readwrite"}) === "granted" ||
+        await target.requestPermission({mode: "readwrite"}) === "granted") return;
+    remembered = target;
+    throw new Error("The browser wasn't given permission to save, so this is still view only.");
+}
+
+async function useFile(file, parent = null) {
+    if (!parent) await permitted(file);
+    const read = await readFrom(file);
+    const neighbor = await loadNeighbor();
+    const same = Boolean(neighbor.data) && neighbor.data.id === read.data.id && neighbor.data.saved_at === read.data.saved_at;
+    if (neighbor.data && !same) {
+        const go = await ask(`"${file.name}" isn't the same as the data file next to this page. It may be an older or separate copy. ` +
+            "The page always opens the one next to it, so changes saved here won't show there.", "Use it anyway");
+        if (!go) return false;
+    }
+    handle = file;
+    folder = parent;
+    beside = same;
+    remembered = parent || file;
+    data = read.data;
+    size = read.size;
+    await remember(remembered);
+    return true;
+}
+
+async function useFolder(target) {
+    await permitted(target);
+    let file;
+    try { file = await target.getFileHandle(FILE_NAME); }
+    catch (error) {
+        if (error.name !== "NotFoundError") throw new Error(`That folder couldn't be read (${error.name}).`);
+        try { await target.keys().next(); }
+        catch { throw new Error(`The folder "${target.name}" was moved, renamed or deleted. Choose it again.`); }
+        if ((await loadNeighbor()).found) throw new Error(`That folder has no ${FILE_NAME}. Choose the folder this page is in.`);
+        if (!await ask(`"${target.name}" has no ${FILE_NAME}. Create a new, empty one? If you already have a chart on another ` +
+            "computer, cancel and let OneDrive finish syncing first.", "Create it")) return false;
+        file = await target.getFileHandle(FILE_NAME, {create: true});
+        return startFile(file, target);
+    }
+    return useFile(file, target);
+}
+
+const pickFolder = async () => useFolder(await showDirectoryPicker({id: "org-chart", mode: "readwrite"}));
+
+async function pickFile() {
+    const [file] = await showOpenFilePicker({id: "org-chart", types: pickerTypes});
+    return useFile(file);
+}
+
+async function createFile() {
+    return startFile(await showSaveFilePicker({id: "org-chart", suggestedName: FILE_NAME, types: pickerTypes}));
+}
+
+async function startFile(file, parent = null) {
+    if ((await file.getFile()).size) throw new Error("That file already has something in it, so it was left alone. Use Find my data file to open it.");
+    const made = {app: "org-chart", version: 1, id: newId(), saved_at: stamp(), people_as_of: "", positions_as_of: "",
+        people: [], positions: [], current: [], proposed: null};
+    await writeTo(file, made);
+    const ok = await useFile(file, parent);
+    if (ok && !beside) {
+        say(`Created "${file.name}", but the page can't see it. To open by itself it must be named ${FILE_NAME} and sit in the same folder as this page.`);
+    }
+    return ok;
+}
+
+const reconnect = () => remembered.kind === "directory" ? useFolder(remembered) : useFile(remembered);
+
+async function connected() {
+    if (handle) return;
+    if (!canSave) throw new Error("Not saved. This browser can't save to a local file. Open this page in Microsoft Edge or Chrome on a computer.");
+    let ok;
+    try { ok = await (remembered ? reconnect() : pickFolder()); }
+    catch (error) { if (error.name !== "AbortError") throw error; }
+    if (!ok) throw new Error("Not saved. Connect the folder first.");
+}
+
+async function attempt(action) {
+    say("");
+    try { return await action(); }
+    catch (error) {
+        if (error.name !== "AbortError") say(error.message);  // AbortError: the file window was closed.
+        return false;
+    } finally { render(); }
+}
+
+// Every change starts from what is in the file right now, so a change made on another
+// computer isn't overwritten.
+async function change(edit) {
+    await connected();
+    pending++;
+    const job = queue.then(async () => {
+        const latest = (await readFrom(handle)).data;
+        const result = edit(latest) || {};
+        if (result.write !== false) {
+            latest.saved_at = stamp();
+            size = await writeTo(handle, latest);
+        }
+        data = latest;
+        // While someone is typing in the side panel, keep their place.
+        if (panelFor && el("panel").contains(document.activeElement)) {
+            panelSeen = (latest[view] || []).find(t => t.id === panelFor)?.updated_at ?? panelSeen;
+        }
+        return result;
+    });
+    queue = job.catch(() => {}).finally(() => pending--);
+    return job;
+}
+
+/* ---------- Looking things up ---------- */
+
+const GRADES = ["AB", "SP1", "AMN", "SP2", "A1C", "SP3", "SRA", "SP4", "SGT", "SSG", "TSG", "MSG", "SMS", "CMS", "CCM",
+    "2LT", "1LT", "CPT", "MAJ", "LTC", "COL", "BG", "MG", "LTG", "GEN"];
+const gradeRank = g => GRADES.indexOf(text(g).toUpperCase());
+const byRank = (a, b) => gradeRank(b.grade) - gradeRank(a.grade) || a.name.localeCompare(b.name);
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, {sensitivity: "base"}) || gradeRank(b.grade) - gradeRank(a.grade);
+
+// Only the first three characters count, after any prefix: a dash or a letter such as W, C, K or Z.
+// 5S071 matches 5S0 and K5S051; 13S3A matches W13S4.
+const afscCore = a => text(a).toUpperCase().replace(/\s/g, "").replace(/^[^0-9]+(?=\d)/, "").slice(0, 3);
+const afscMismatch = (person, billet) => Boolean(text(person) && text(billet)) && afscCore(person) !== afscCore(billet);
+
+function index() {
+    const tiles = data?.[view] || [];
+    const byId = new Map(tiles.map(t => [t.id, t])), kids = new Map(), roots = [];
+    for (const t of tiles) {
+        if (t.parent && byId.has(t.parent)) {
+            if (!kids.has(t.parent)) kids.set(t.parent, []);
+            kids.get(t.parent).push(t);
+        } else roots.push(t);
+    }
+    const byOrder = (a, b) => a.order - b.order;
+    roots.sort(byOrder);
+    for (const k of kids.values()) k.sort(byOrder);
+    const numbers = new Map(), placed = new Map();
+    for (const t of tiles) {
+        const n = numKey(t.number);
+        if (n) numbers.set(n, (numbers.get(n) || 0) + 1);
+        if (t.person) {
+            if (!placed.has(t.person)) placed.set(t.person, []);
+            placed.get(t.person).push(t);
+        }
+    }
+    const people = new Map((data?.people || []).map(p => [p.id, p]));
+    const positions = new Map();
+    for (const p of data?.positions || []) {
+        const n = numKey(p.number);
+        if (!positions.has(n)) positions.set(n, []);
+        positions.get(n).push(p);
+    }
+    const before = view === "proposed" ? new Map(data.current.map(t => [t.id, t])) : null;
+    ix = {tiles, byId, kids, roots, numbers, placed, people, positions, before, stats: new Map()};
+}
+const kidsOf = id => ix.kids.get(id) || [];
+const isVacant = t => !t.person && !t.unfunded;
+function stats(id) {
+    if (ix.stats.has(id)) return ix.stats.get(id);
+    const s = {total: 0, vacant: 0, unfunded: 0, gain: 0, loss: 0};
+    for (const k of kidsOf(id)) {
+        const c = stats(k.id), mark = personOf(k)?.projected;
+        s.total += 1 + c.total;
+        s.vacant += (isVacant(k) ? 1 : 0) + c.vacant;
+        s.unfunded += (k.unfunded ? 1 : 0) + c.unfunded;
+        s.gain += (mark === "gain" ? 1 : 0) + c.gain;
+        s.loss += (mark === "loss" ? 1 : 0) + c.loss;
+    }
+    ix.stats.set(id, s);
+    return s;
+}
+function ancestors(id) {
+    const out = [];
+    for (let p = ix.byId.get(id)?.parent; p && ix.byId.has(p); p = ix.byId.get(p).parent) out.unshift(ix.byId.get(p));
+    return out;
+}
+const isDup = t => Boolean(t.number) && ix.numbers.get(numKey(t.number)) > 1;
+const personOf = t => t?.person ? ix.people.get(t.person) || null : null;
+const personLabel = p => [p.grade, p.name].filter(Boolean).join(" ");
+const personKey = p => personLabel(p) + (p.afsc ? ` (${p.afsc})` : "");
+
+/* Projected gains and losses: a mark on a person, with an optional date and note. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// 2027-06-15 shows as 15 Jun 27; anything else shows as typed.
+const showDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? `${Number(m[3])} ${MONTHS[m[2] - 1]} ${m[1].slice(2)}` : text(v); };
+// Reads 2027-06-15, an Excel date number, or a date Excel wrote as text; keeps anything else as it is.
+function readDate(v) {
+    const s = text(v);
+    if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000).toISOString().slice(0, 10);
+    const pad = n => String(n).padStart(2, "0");
+    // 01-DEC-2027, 1 Dec 27, 01DEC2027
+    const m = /^(\d{1,2})[-\s]*([A-Za-z]{3})[A-Za-z]*[-\s,]*(\d{4}|\d{2})$/.exec(s);
+    const mo = m ? MONTHS.findIndex(x => x.toUpperCase() === m[2].toUpperCase()) : -1;
+    if (mo >= 0) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${pad(mo + 1)}-${pad(m[1])}`;
+    const t = Date.parse(s);
+    if (Number.isNaN(t)) return s;
+    const d = new Date(t);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+const projectedLabel = p => p?.projected ? [`Projected ${p.projected}`, showDate(p.projected_date)].filter(Boolean).join(" ") : "";
+function tileLabel(t) {
+    const p = personOf(t);
+    return [t.number, t.title || "Untitled", p ? personLabel(p) : (t.unfunded ? "Unfunded" : "Vacant")].filter(Boolean).join(" · ");
+}
+const shortLabel = t => t ? [t.number, t.title || "Untitled"].filter(Boolean).join(" · ") : "";
+
+/* ---------- Changes ---------- */
+
+function findTile(latest, id) {
+    const t = (latest[view] || []).find(x => x.id === id);
+    if (!t) throw new Error("That position was deleted somewhere else. The chart now shows the latest.");
+    return t;
+}
+const nextOrder = (tiles, parent) => Math.max(-1, ...tiles.filter(t => t.parent === parent).map(t => t.order)) + 1;
+const blankTile = (fields, parent, tiles) => ({
+    id: newId(), parent, order: nextOrder(tiles, parent), number: "", afsc: "", grade: "", title: "", section: "",
+    person: null, description: "", unfunded: false, ...fields, updated_at: stamp()
+});
+const fromPosition = p => ({number: p.number, afsc: p.afsc, grade: p.grade, unfunded: p.unfunded, ...(p.office ? {section: p.office} : {})});
+
+// The person a UPMR import says is in this position, if they aren't on the chart already.
+function freeIncumbent(latest, posId) {
+    const pos = (latest.positions || []).find(p => p.id === posId);
+    if (!pos?.incumbents?.length) return null;
+    const on = new Set((latest[view] || []).map(t => t.person).filter(Boolean));
+    return pos.incumbents.find(id => !on.has(id) && latest.people.some(p => p.id === id)) || null;
+}
+const placedNote = (latest, id, number) => { const p = id && latest.people.find(x => x.id === id); if (p) say(`${personLabel(p)} came with position ${number}.`); };
+
+async function addTile(parent, fields = {}, pos = null) {
+    const result = await attempt(() => change(latest => {
+        if (parent) findTile(latest, parent);
+        const person = pos ? freeIncumbent(latest, pos.id) : null;
+        const t = blankTile(person ? {...fields, person} : fields, parent, latest[view]);
+        latest[view].push(t);
+        if (person) placedNote(latest, person, t.number);
+        return {tile: t};
+    }));
+    if (!result?.tile) return;
+    if (parent) { expanded.add(parent); collapsed.delete(parent); }
+    reveal(result.tile.id);
+    if (!fields.title) el("panel").querySelector('[name="title"]')?.focus();
+}
+
+function saveFields(id, fields) {
+    return attempt(async () => {
+        let filled = false;
+        const result = await change(latest => {
+            const found = findTile(latest, id);
+            if (id === panelFor && panelSeen && found.updated_at !== panelSeen) {
+                panelFor = null;  // Rebuild the panel from the file.
+                throw new Error("This position was changed somewhere else. The panel now shows the latest; make your change again.");
+            }
+            if ("number" in fields && fields.number && numKey(fields.number) !== numKey(found.number)) {
+                const pos = (latest.positions || []).find(p => !p.gone && numKey(p.number) === numKey(fields.number));
+                if (pos) {
+                    for (const f of ["afsc", "grade"]) if (!found[f] && pos[f]) { found[f] = pos[f]; filled = true; }
+                    if (!found.section && pos.office) { found.section = pos.office; filled = true; }
+                    if (!found.person && !("person" in fields)) { const who = freeIncumbent(latest, pos.id); if (who) { found.person = who; filled = true; placedNote(latest, who, pos.number); } }
+                    if (pos.unfunded !== found.unfunded) { found.unfunded = pos.unfunded; filled = true; }
+                }
+            }
+            Object.assign(found, fields, {updated_at: stamp()});
+            return {tile: found};
+        });
+        if (id === panelFor) panelSeen = result.tile.updated_at;
+        if (filled) panelFor = null;
+    });
+}
+
+const moveTile = (id, parent) => attempt(async () => {
+    picking = false;
+    await change(latest => {
+        const t = findTile(latest, id);
+        if (parent) {
+            for (let a = findTile(latest, parent); a; a = a.parent ? latest[view].find(x => x.id === a.parent) : null) {
+                if (a.id === id) throw new Error("A position can't report to itself or to a position under it.");
+            }
+        }
+        if (t.parent === parent) return {write: false};
+        t.parent = parent;
+        t.order = nextOrder(latest[view].filter(x => x.id !== id), parent);
+        t.updated_at = stamp();
+        return {};
+    });
+    if (parent) { expanded.add(parent); collapsed.delete(parent); }
+});
+
+const reorder = (id, step) => attempt(() => change(latest => {
+    const t = findTile(latest, id);
+    const sibs = latest[view].filter(x => x.parent === t.parent).sort((a, b) => a.order - b.order);
+    sibs.forEach((s, i) => { s.order = i; });
+    const i = sibs.indexOf(t), j = i + step;
+    if (j < 0 || j >= sibs.length) return {write: false};
+    sibs[i].order = j;
+    sibs[j].order = i;
+    t.updated_at = stamp();
+    return {};
+}));
+
+async function deleteFlow(t) {
+    const kids = kidsOf(t.id), all = stats(t.id).total;
+    let mode = "one";
+    if (kids.length) {
+        mode = await choose(`Remove "${tileLabel(t)}" from the chart? ${all} ${all === 1 ? "position reports" : "positions report"} to it. ` +
+            "Positions and people stay in the lists.", [
+            ["up", `Remove it; move the ${kids.length} under it up a level`],
+            ["all", `Remove all ${all + 1}`, "sure"]]);
+        if (!mode) return;
+    }
+    // A tile with nothing under it comes off without asking: its position and person stay in the lists,
+    // so dragging them back puts it back.
+    await attempt(async () => {
+        await change(latest => {
+            const found = findTile(latest, t.id), tiles = latest[view];
+            if (mode === "all") {
+                const gone = new Set([found.id]);
+                for (let grew = true; grew;) {
+                    grew = false;
+                    for (const x of tiles) if (x.parent && gone.has(x.parent) && !gone.has(x.id)) { gone.add(x.id); grew = true; }
+                }
+                latest[view] = tiles.filter(x => !gone.has(x.id));
+            } else {
+                let n = nextOrder(tiles, found.parent);
+                for (const x of tiles.filter(x => x.parent === found.id).sort((a, b) => a.order - b.order)) {
+                    x.parent = found.parent;
+                    x.order = n++;
+                    x.updated_at = stamp();
+                }
+                latest[view] = tiles.filter(x => x.id !== found.id);
+            }
+            return {};
+        });
+        if (focus === t.id) focus = t.parent;
+        selected = null;
+        say(`Took ${tileLabel(t)} off the chart. Its position and person are still in the lists.`);
+    });
+}
+
+// The position a UPMR import says this person is in, preferring one whose number isn't on the chart yet.
+function positionOf(person) {
+    const mine = (data.positions || []).filter(p => !p.gone && (p.incumbents || []).includes(person.id));
+    return mine.find(p => !ix.numbers.has(numKey(p.number))) || mine[0] || null;
+}
+// Fills a tile's empty position details from a position.
+function fillDetails(t, pos) {
+    if (!pos) return;
+    if (!t.number) { t.number = pos.number; t.unfunded = pos.unfunded; }
+    for (const f of ["afsc", "grade"]) if (!t[f]) t[f] = pos[f];
+    if (!t.section && pos.office) t.section = pos.office;
+}
+
+// A person dropped on the chart lands like a position: an empty tile takes them, open space starts
+// a new branch, and a filled tile asks whether to add them underneath or replace who is there.
+// A new tile, or an empty one with no number, takes the person's position from the UPMR import.
+async function personDrop(target, person) {
+    const t = target.tile ? ix.byId.get(target.tile) : null;
+    if (t && t.person === person.id) return;
+    if (t && !t.person) return assignFlow(t.id, person, t.number ? null : positionOf(person));
+    if (t) {
+        const k = await choose(`${personLabel(ix.people.get(t.person) || {name: "Someone"})} is in ${shortLabel(t)}.`,
+            [["replace", `Replace with ${personLabel(person)}`], ["under", "Add under this position", "primary"]]);
+        if (!k) return;
+        if (k === "replace") return assignFlow(t.id, person);
+    }
+    const others = ix.placed.get(person.id) || [];
+    let move = false;
+    if (others.length) {
+        const pick = await choose(`${personLabel(person)} is already in ${others.map(tileLabel).join("; ")}.`,
+            [["move", "Move here (leaves that one vacant)", "primary"], ["both", "Put here too"]]);
+        if (!pick) return;
+        move = pick === "move";
+    }
+    const pos = positionOf(person);
+    const result = await attempt(() => change(latest => {
+        if (t) findTile(latest, t.id);
+        if (move) for (const o of latest[view]) if (o.person === person.id) { o.person = null; o.updated_at = stamp(); }
+        const tile = blankTile({person: person.id}, t ? t.id : null, latest[view]);
+        fillDetails(tile, pos && latest.positions.find(p => p.id === pos.id));
+        latest[view].push(tile);
+        return {tile};
+    }));
+    if (!result?.tile) return;
+    if (t) { expanded.add(t.id); collapsed.delete(t.id); }
+    reveal(result.tile.id);
+}
+
+async function assignFlow(tileId, person, pos = null) {
+    const t = ix.byId.get(tileId);
+    if (!t || t.person === person.id) return;
+    const others = (ix.placed.get(person.id) || []).filter(o => o.id !== tileId);
+    let move = false;
+    if (others.length) {
+        const pick = await choose(`${personLabel(person)} is already in ${others.map(tileLabel).join("; ")}.`,
+            [["move", "Move here (leaves that one vacant)", "primary"], ["both", "Put here too"]]);
+        if (!pick) return;
+        move = pick === "move";
+    }
+    const replaced = t.person ? ix.people.get(t.person) : null;
+    await attempt(async () => {
+        await change(latest => {
+            const found = findTile(latest, tileId);
+            if (move) {
+                for (const o of latest[view]) if (o.person === person.id && o.id !== tileId) { o.person = null; o.updated_at = stamp(); }
+            }
+            found.person = person.id;
+            if (pos) fillDetails(found, latest.positions.find(p => p.id === pos.id));
+            found.updated_at = stamp();
+            return {};
+        });
+        if (replaced && !data[view].some(o => o.person === replaced.id)) say(`${personLabel(replaced)} is no longer on the chart.`);
+    });
+}
+
+const fillFromPosition = (id, pos) => attempt(() => change(latest => {
+    const t = findTile(latest, id);
+    t.number = pos.number;
+    for (const f of ["afsc", "grade"]) if (!t[f]) t[f] = pos[f];
+    if (!t.section && pos.office) t.section = pos.office;
+    if (!t.person) { t.person = freeIncumbent(latest, pos.id); placedNote(latest, t.person, pos.number); }
+    t.unfunded = pos.unfunded;
+    t.updated_at = stamp();
+    return {};
+}));
+
+async function showPlan(name) {
+    if (name === "proposed" && !data?.proposed) {
+        if (!data) return;
+        if (!await ask("Start a proposed chart? It begins as a copy of the current chart, which isn't changed. " +
+            "Rearrange people there, then open Moves to see and export the list.", "Start proposed")) return;
+        const ok = await attempt(() => change(latest => {
+            if (latest.proposed) return {write: false};
+            latest.proposed = structuredClone(latest.current);
+            return {};
+        }));
+        if (ok === false) return;
+    }
+    view = name;
+    selected = null;
+    render();
+}
+
+const PROJECTED_FIELDS = (p = {}) => [
+    ["projected", "Projected", {options: [["", "No change"], ["gain", "Projected gain"], ["loss", "Projected loss"]], value: p.projected}],
+    ["projected_date", "Date (optional)", {type: "date", value: /^\d{4}-\d{2}-\d{2}$/.test(p.projected_date || "") ? p.projected_date : ""}],
+    ["projected_note", "Note (optional), such as PCS, retirement or separation", {value: p.projected_note}]
+];
+const projectedFrom = v => v.projected ? {projected: v.projected, projected_date: v.projected_date, projected_note: v.projected_note, projected_from: ""}
+    : {projected: "", projected_date: "", projected_note: "", projected_from: ""};
+
+// Marks a person as a projected gain or loss. Opened from the People list or the side panel.
+// Makes two entries one person: the one in the latest import stays (or the one clicked, if both or neither are),
+// takes over the other's tiles and positions, and keeps the other's projected mark if it has none.
+function combinePeople(d, clickedId, otherId) {
+    const a = d.people.find(q => q.id === clickedId), b = d.people.find(q => q.id === otherId);
+    if (!a || !b) throw new Error("That person was removed somewhere else. The page now shows the latest.");
+    const [keep, drop] = a.gone && !b.gone ? [b, a] : [a, b];
+    for (const t of [...d.current, ...(d.proposed || [])]) if (t.person === drop.id) { t.person = keep.id; t.updated_at = stamp(); }
+    for (const pos of d.positions) if (pos.incumbents?.includes(drop.id)) pos.incumbents = [...new Set(pos.incumbents.map(i => i === drop.id ? keep.id : i))];
+    if (!keep.projected && drop.projected) Object.assign(keep, {projected: drop.projected, projected_date: drop.projected_date, projected_note: drop.projected_note, projected_from: drop.projected_from});
+    keep.gone = keep.gone && drop.gone;
+    keep.manual = keep.manual && drop.manual;
+    d.people = d.people.filter(q => q.id !== drop.id);
+    say(`Combined into ${personLabel(keep)}.`);
+}
+
+async function personDialog(id) {
+    const p = data.people.find(x => x.id === id);
+    if (!p) return;
+    const notes = [];
+    if (!p.manual) notes.push("Imports match people by name, so if you change the name here, the next roster import adds them again under the old one.");
+    if (p.projected_date && !/^\d{4}-\d{2}-\d{2}$/.test(p.projected_date)) notes.push(`The date was imported as "${p.projected_date}". Pick a date to replace it, or leave it blank to keep it.`);
+    // Others who may be the same person, such as one name spelled two ways by two imports.
+    const first = nameWords(p.name)[0];
+    const twins = data.people.filter(x => x.id !== p.id && (nameWords(x.name)[0] === first || sameName(x.name, p.name))).sort(byName);
+    const same = twins.length ? [["same", "Same person as (combines the two)", {options: [["", "Nobody, a different person"],
+        ...twins.map(x => [x.id, `${personLabel(x)}${x.gone ? " (not in latest import)" : ""}${ix.placed.has(x.id) ? " · on the chart" : ""}`])]}]] : [];
+    const v = await formDialog(personLabel(p), [["name", "Name (Last, First M.)", {value: p.name, required: true}], ["grade", "Grade", {value: p.grade}],
+        ["afsc", "AFSC", {value: p.afsc}], ...PROJECTED_FIELDS(p), ...same], "Save", notes.join(" "));
+    if (!v || !v.name) return;
+    if (!v.projected_date && v.projected && p.projected_date && !/^\d{4}-\d{2}-\d{2}$/.test(p.projected_date)) v.projected_date = p.projected_date;
+    await attempt(() => change(latest => {
+        const x = latest.people.find(q => q.id === id);
+        if (!x) throw new Error("That person was removed somewhere else. The page now shows the latest.");
+        Object.assign(x, projectedFrom(v), {name: formatName(v.name), grade: cleanGrade(v.grade), afsc: cleanAfsc(v.afsc)});
+        if (v.same) combinePeople(latest, x.id, v.same);
+        return {};
+    }));
+}
+
+// A position by hand, such as a new billet not yet in the position list. Imports leave it alone.
+async function addPosition() {
+    const v = await formDialog("Add a position", [["number", "Position number *", {required: true}], ["grade", "Grade / rank *", {required: true}],
+        ["afsc", "AFSC *", {required: true}], ["office", "Office symbol (optional)"],
+        ["funding", "Funding", {options: [["funded", "Funded"], ["unfunded", "Unfunded"]]}]], "Add",
+        "When a position list import has the same number, it takes this over.");
+    if (!v) return;
+    if (!v.number || !v.grade || !v.afsc) return say("Position number, grade and AFSC are all needed.");
+    if (data.positions.some(p => numKey(p.number) === numKey(v.number)) &&
+        !await ask(`Position number ${v.number} is already in the list. Add it again?`, "Add again")) return;
+    await attempt(() => change(latest => {
+        latest.positions.push({id: newId(), number: formatPos(v.number), afsc: cleanAfsc(v.afsc), grade: cleanGrade(v.grade),
+            unfunded: v.funding === "unfunded", office: v.office, extra: {}, gone: false, manual: true});
+        return {};
+    }));
+    listTab = "positions";
+    render();
+}
+
+async function removePosition(p) {
+    if (!await ask(`Remove position ${p.number} from the positions list?`, "Remove", true)) return;
+    await attempt(() => change(latest => {
+        latest.positions = latest.positions.filter(x => x.id !== p.id);
+        return {};
+    }));
+}
+
+async function addPerson() {
+    const v = await formDialog("Add a person", [["name", "Name (Last, First M.)"], ["grade", "Grade"], ["afsc", "AFSC"], ...PROJECTED_FIELDS()], "Add",
+        "For someone inbound or not yet on the roster. When a roster import has the same name, it takes them over.");
+    if (!v?.name) return;
+    await attempt(() => change(latest => {
+        latest.people.push({id: newId(), name: formatName(v.name), grade: cleanGrade(v.grade),
+            afsc: cleanAfsc(v.afsc), extra: {}, gone: false, manual: true, ...projectedFrom(v)});
+        return {};
+    }));
+    listTab = "people";
+    render();
+}
+
+// Removes, from the People or Positions list, the entries not on the chart (current or
+// proposed) or the ones missing from the latest import.
+async function purgeFlow(kind) {
+    if (!data) return say("Connect your data file first.");
+    const people = kind === "people", noun = people ? "people" : "positions";
+    const one = n => `${n} ${n === 1 ? (people ? "person" : "position") : noun}`;
+    const used = d => {
+        const tiles = [...d.current, ...(d.proposed || [])];
+        return new Set(tiles.map(t => people ? t.person : numKey(t.number)).filter(Boolean));
+    };
+    const on = (set, x) => set.has(people ? x.id : numKey(x.number));
+    const doomedIn = (d, pick) => { const set = used(d); return d[kind].filter(x => pick === "off" ? !on(set, x) : x.gone); };
+    const off = doomedIn(data, "off").length, gone = doomedIn(data, "gone").length, options = [];
+    if (off) options.push(["off", `Remove the ${off} not on the chart`, "primary"]);
+    if (gone) options.push(["gone", `Remove the ${gone} not in the latest ${people ? "roster" : "position list"}`]);
+    if (!options.length) return say(`Every ${people ? "person" : "position"} in the list is on the chart${data[kind].length ? " and in the latest import" : ""}.`);
+    const pick = await choose(`Remove ${noun} from the list? "Not on the chart" checks both the current and the proposed chart.` +
+        (gone ? (people ? " Removing people who aren't in the latest roster also takes them off the chart, and their tiles show as vacant."
+            : " Tiles on the chart keep their numbers, AFSC, grade and funding.") : ""), options);
+    if (!pick) return;
+    const ids = new Set(doomedIn(data, pick).map(x => x.id));
+    const hits = tiles => people && tiles ? tiles.filter(t => ids.has(t.person)).length : 0;
+    const inCurrent = hits(data.current), inProposed = hits(data.proposed);
+    const tilesWord = n => `${n} ${n === 1 ? "tile" : "tiles"}`;
+    const vacates = inCurrent || inProposed ? ` ${[inCurrent && tilesWord(inCurrent) + " in the current chart", inProposed && tilesWord(inProposed) + " in the proposed chart"].filter(Boolean).join(" and ")} become vacant.` : "";
+    if (!await ask(`Remove ${one(ids.size)}?${vacates} This can't be undone, so use Export CSV first if you may need them.`, "Remove", true)) return;
+    let removed = 0;
+    const ok = await attempt(() => change(latest => {
+        const out = new Set(doomedIn(latest, pick).map(x => x.id));
+        removed = out.size;
+        if (!removed) return {write: false};
+        latest[kind] = latest[kind].filter(x => !out.has(x.id));
+        if (people) {
+            for (const t of [...latest.current, ...(latest.proposed || [])]) {
+                if (out.has(t.person)) { t.person = null; t.updated_at = stamp(); }
+            }
+        }
+        if (!latest[kind].length) latest[people ? "people_as_of" : "positions_as_of"] = "";
+        return {};
+    }));
+    if (ok === false) return;
+    listFilter = "all";
+    say(`Removed ${one(removed)}.`);
+    render();
+}
+
+async function removePerson(p) {
+    if (!await ask(`Remove ${personLabel(p)} from the people list?`, "Remove", true)) return;
+    await attempt(() => change(latest => {
+        if ([...latest.current, ...(latest.proposed || [])].some(t => t.person === p.id)) {
+            throw new Error(`${personLabel(p)} is on the chart. Take them off it first.`);
+        }
+        latest.people = latest.people.filter(x => x.id !== p.id);
+        return {};
+    }));
+}
+
+/* ---------- Moves between the current and proposed charts ---------- */
+
+function moves() {
+    const none = {moves: [], vacated: []};
+    if (!data?.proposed) return none;
+    const where = tiles => {
+        const m = new Map();
+        for (const t of tiles) if (t.person) { if (!m.has(t.person)) m.set(t.person, []); m.get(t.person).push(t); }
+        return m;
+    };
+    const before = where(data.current), after = where(data.proposed), people = new Map(data.people.map(p => [p.id, p]));
+    const out = [];
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+        const b = before.get(id) || [], a = after.get(id) || [];
+        if (b.length === a.length && b.every(t => a.some(x => x.id === t.id))) continue;
+        const p = people.get(id) || {name: "(removed person)", grade: "", afsc: ""};
+        out.push({
+            type: !b.length ? "Joins the chart" : !a.length ? "Leaves the chart" : "Move",
+            person: p, from: b.map(shortLabel).join("; ") || "Not on the chart", to: a.map(shortLabel).join("; ") || "Not on the chart"
+        });
+    }
+    out.sort((x, y) => byRank(x.person, y.person));
+    const now = new Map(data.proposed.map(t => [t.id, t]));
+    const vacated = data.current.filter(t => t.person && now.has(t.id) && !now.get(t.id).person).map(t => now.get(t.id));
+    return {moves: out, vacated};
+}
+
+function showMoves() {
+    const {moves: list2, vacated} = moves();
+    const d = node("dialog", undefined, "moves-dialog");
+    d.append(node("h2", `Moves: current to proposed (${list2.length})`));
+    if (list2.length) {
+        const table = node("table", undefined, "moves"), head = node("tr");
+        for (const h of ["Person", "AFSC", "From", "To"]) head.append(node("th", h));
+        table.append(head);
+        for (const m of list2) {
+            const tr = node("tr");
+            tr.append(node("td", personLabel(m.person)), node("td", m.person.afsc), node("td", m.from), node("td", m.to));
+            table.append(tr);
+        }
+        d.append(table);
+    } else d.append(node("p", "Nobody has moved yet. Drag people from the list onto tiles in the proposed chart."));
+    if (vacated.length) {
+        d.append(node("h2", `Left vacant (${vacated.length})`));
+        const ul = node("ul");
+        for (const t of vacated) ul.append(node("li", shortLabel(t)));
+        d.append(ul);
+    }
+    const c = node("div", undefined, "controls");
+    c.append(
+        button("Export moves as CSV", "primary", () => download("moves", movesRows())),
+        button("Make proposed the current chart", "", async () => {
+            d.close();
+            if (!await ask("Replace the current chart with the proposed one? The moves list empties, so export it first if you need it.", "Replace current")) return;
+            await attempt(() => change(latest => { latest.current = latest.proposed; latest.proposed = null; return {}; }));
+            view = "current";
+            render();
+        }),
+        button("Discard proposed", "danger", async () => {
+            d.close();
+            if (!await ask("Delete the proposed chart and its moves? The current chart isn't changed.", "Discard", true)) return;
+            await attempt(() => change(latest => { latest.proposed = null; return {}; }));
+            view = "current";
+            render();
+        }),
+        button("Close", "", () => d.close()));
+    d.append(c);
+    d.addEventListener("close", () => d.remove(), {once: true});
+    document.body.append(d);
+    d.showModal();
+}
+
+/* ---------- Reading Excel and CSV files ----------
+   An .xlsx file is a zip of XML files. The browser can inflate it (DecompressionStream),
+   so no library is needed. */
+
+function unzip(buf) {
+    const v = new DataView(buf), bytes = new Uint8Array(buf), dec = new TextDecoder();
+    let end = -1;
+    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
+        if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    }
+    if (end < 0) throw new Error("That file can't be read as an Excel workbook. If it is protected or has a sensitivity label, save a copy as CSV and import that.");
+    const count = v.getUint16(end + 10, true), files = new Map();
+    let p = v.getUint32(end + 16, true);
+    for (let n = 0; n < count && v.getUint32(p, true) === 0x02014b50; n++) {
+        const nameLength = v.getUint16(p + 28, true);
+        files.set(dec.decode(bytes.subarray(p + 46, p + 46 + nameLength)),
+            {method: v.getUint16(p + 10, true), size: v.getUint32(p + 20, true), local: v.getUint32(p + 42, true)});
+        p += 46 + nameLength + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    return async name => {
+        const f = files.get(name);
+        if (!f) return null;
+        const start = f.local + 30 + v.getUint16(f.local + 26, true) + v.getUint16(f.local + 28, true);
+        const raw = bytes.subarray(start, start + f.size);
+        if (f.method === 0) return dec.decode(raw);
+        if (f.method !== 8) throw new Error("That workbook is compressed in a way this page can't read. Save it as CSV and import that.");
+        return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    };
+}
+
+const colIndex = ref => [...ref.match(/^[A-Z]+/i)[0].toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+const colName = i => { let s = ""; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+
+async function readXlsx(buf) {
+    const read = unzip(buf);
+    const xml = async name => { const t = await read(name); return t == null ? null : new DOMParser().parseFromString(t, "application/xml"); };
+    const all = (doc, tag) => [...doc.getElementsByTagNameNS("*", tag)];
+    const sst = await xml("xl/sharedStrings.xml");
+    const shared = sst ? all(sst, "si").map(si => all(si, "t").filter(t => t.parentNode.localName !== "rPh").map(t => t.textContent).join("")) : [];
+    const wb = await xml("xl/workbook.xml");
+    if (!wb) throw new Error("That file can't be read as an Excel workbook.");
+    const rels = await xml("xl/_rels/workbook.xml.rels");
+    const target = new Map(rels ? all(rels, "Relationship").map(r => [r.getAttribute("Id"), r.getAttribute("Target")]) : []);
+    const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const sheets = [];
+    for (const s of all(wb, "sheet")) {
+        let path = target.get(s.getAttributeNS(R, "id"));
+        if (!path) continue;
+        path = path.startsWith("/") ? path.slice(1) : "xl/" + path.replace(/^\.\//, "");
+        const doc = await xml(path);
+        if (!doc) continue;
+        const rows = [];
+        for (const row of all(doc, "row")) {
+            const r = (Number(row.getAttribute("r")) || rows.length + 1) - 1, cells = [];
+            let col = 0;
+            for (const c of all(row, "c")) {
+                const ref = c.getAttribute("r");
+                if (ref) col = colIndex(ref);
+                const type = c.getAttribute("t"), v = all(c, "v")[0]?.textContent ?? "";
+                cells[col++] = type === "s" ? shared[Number(v)] ?? ""
+                    : type === "inlineStr" ? all(c, "t").map(t => t.textContent).join("")
+                    : type === "b" ? (v === "1" ? "TRUE" : "FALSE") : v;
+            }
+            rows[r] = Array.from(cells, x => x ?? "");
+        }
+        const state = s.getAttribute("state");
+        sheets.push({name: s.getAttribute("name"), hidden: state === "hidden" || state === "veryHidden", rows: Array.from(rows, x => x || [])});
+    }
+    return sheets;
+}
+
+function parseCsv(body) {
+    body = body.replace(/^\ufeff/, "");
+    const firstLine = body.split(/\r?\n/, 1)[0];
+    const delim = [",", "\t", ";"].sort((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0];
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let i = 0; i < body.length; i++) {
+        const ch = body[i];
+        if (quoted) {
+            if (ch !== '"') cell += ch;
+            else if (body[i + 1] === '"') { cell += '"'; i++; }
+            else quoted = false;
+        } else if (ch === '"' && cell === "") quoted = true;
+        else if (ch === delim) { row.push(cell); cell = ""; }
+        else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && body[i + 1] === "\n") i++;
+            row.push(cell); rows.push(row); row = []; cell = "";
+        } else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+}
+
+async function readTable(file) {
+    const ext = file.name.split(".").pop().toLowerCase();
+    if (ext === "xls") throw new Error("Older .xls files can't be read here. Open it in Excel, save it as .xlsx or CSV, and import that.");
+    const sheets = ext === "xlsx" || ext === "xlsm" ? await readXlsx(await file.arrayBuffer()) : [{name: file.name, hidden: false, rows: parseCsv(await file.text())}];
+    // Exports put ' before a value starting with - = + or @ so Excel doesn't read it as a formula. Take it off again.
+    for (const s of sheets) s.rows = s.rows.map(r => r.map(c => typeof c === "string" && /^'[=+\-@]/.test(c) ? c.slice(1) : c));
+    return sheets;
+}
+
+// The header row is the first wide row of words; rosters put a title and an "As of" line above it.
+function findHeader(rows) {
+    const top = rows.slice(0, 30), filled = r => (r || []).filter(c => text(c)).length;
+    const widest = Math.max(0, ...top.map(filled));
+    for (let i = 0; i < top.length; i++) {
+        const cells = (top[i] || []).map(text).filter(Boolean);
+        if (cells.length >= 2 && cells.length >= widest * 0.6 && cells.every(c => !/^-?\d+(\.\d+)?$/.test(c))) return i;
+    }
+    return 0;
+}
+
+/* ---------- Importing ---------- */
+
+// Columns that are never read into the page, whatever the file holds.
+const BLOCKED = /SSAN|SSN|SOCIAL|BIRTH|\bDOB\b|(^|_|\s)AGE($|_|\s)|ADDRESS|CITY|STATE|ZIP|PHONE|SPOUSE|MARITAL|UIF|EVAL|PERF_|SEC_|SCTY|CLR|LIMITATION|DEPLOY|AVAILAB|MEDICAL|TECH_ID|EMAIL/i;
+const FIELDS = {
+    people: [
+        {key: "name", label: "Name", need: true, guess: [/^FULL[_ ]?NAME$/i, /^NAME$/i, /NAME/i]},
+        {key: "grade", label: "Grade", guess: [/^GRADE$/i, /^RANK$/i, /GRADE|RANK/i]},
+        {key: "afsc", label: "AFSC", guess: [/^DAFSC$/i, /^AFSC$/i, /AFSC/i]},
+        {key: "rnltd", label: "RNLTD (projected loss date)", guess: [/RNLTD/i]}
+    ],
+    positions: [
+        {key: "number", label: "Position number", need: true, guess: [/^(POS(ITION)?|BILLET)[ _#]*(NUM(BER)?|NBR|NR|NO|#)?$/i, /(^|[^A-Z])(POS(ITION)?|BILLET)([^A-Z]|N|$)/i]},
+        {key: "afsc", label: "AFSC", guess: [/^(AUTH(ORIZED)?[ _]?)?AFSC$/i, /AUTH.*AFSC|AFSC.*AUTH/i, /AFSC|AFS\b/i]},
+        {key: "grade", label: "Grade / rank", guess: [/^(AUTH(ORIZED)?[ _]?)?(GRADE|GRD|RANK)$/i, /AUTH.*(GRADE|GRD|RANK)|(GRADE|GRD|RANK).*AUTH/i, /GRADE|RANK/i]},
+        {key: "funding", label: "Funding status", guess: [/FUND/i, /^CURR(ENT)?[ _]?QTR$/i, /^NOW$/i, /STATUS/i]},
+        {key: "office", label: "Office symbol", guess: [/^(OSC|OFFICE([ _]?SYMBOL)?|ORGN?_STRUCT_ID)$/i]},
+        {key: "eff", label: "Effective date", guess: [/^EFF(ECTIVE)?([ _]DATE)?$/i]},
+        {key: "thru", label: "Through date", guess: [/^(THRU|THROUGH)([ _]DATE)?$/i]}
+    ],
+    // One file with each position and the person in it, such as a manning document.
+    both: [
+        {key: "number", label: "Position number", need: true, guess: [/^(POS(ITION)?|BILLET)[ _#]*(NUM(BER)?|NBR|NR|NO|#)?$/i, /(^|[^A-Z])(POS(ITION)?|BILLET)([^A-Z]|N|$)/i]},
+        {key: "afsc", label: "Position AFSC", guess: [/^(AUTH(ORIZED)?[ _]?)?AFSC$/i, /AUTH.*AFSC|AFSC.*AUTH/i]},
+        {key: "grade", label: "Position grade", guess: [/AUTH.*(GRADE|GRD|RANK)|(GRADE|GRD|RANK).*AUTH/i, /^(GRADE|GRD|RANK)$/i]},
+        {key: "funding", label: "Funding status", guess: [/FUND/i, /^CURR(ENT)?[ _]?QTR$/i, /^NOW$/i]},
+        {key: "office", label: "Office symbol", guess: [/^(OSC|OFFICE([ _]?SYMBOL)?|ORGN?_STRUCT_ID)$/i]},
+        {key: "eff", label: "Effective date", guess: [/^EFF(ECTIVE)?([ _]DATE)?$/i]},
+        {key: "thru", label: "Through date", guess: [/^(THRU|THROUGH)([ _]DATE)?$/i]},
+        {key: "name", label: "Incumbent name", need: true, guess: [/^FULL[_ ]?NAME$/i, /^(INCUMBENT|NAME)$/i, /INCUMBENT|ASSIGNED|NAME/i]},
+        {key: "pgrade", label: "Incumbent grade", guess: [/(GR|GRD|GRADE|RANK)[ _]?(ASGN?|ASSIGNED)/i, /(INCUMBENT|ASSIGNED|ASGN?|PERS).*(GRADE|GRD|RANK)/i, /GRADE|RANK/i]},
+        {key: "pafsc", label: "Incumbent AFSC", guess: [/^DAFSC$/i, /(INCUMBENT|ASSIGNED|ASGN?|DUTY|PAFSC|CAFSC).*AFSC|^[DPC]AFSC$/i, /AFSC/i]},
+        {key: "rnltd", label: "Incumbent RNLTD (projected loss date)", guess: [/RNLTD/i]}
+    ]
+};
+// An RNLTD date marks a projected loss on that date. A blank RNLTD clears only a mark an earlier RNLTD made.
+const rnltdFields = v => { const date = readDate(v); return date ? {projected: "loss", projected_date: date, projected_from: "rnltd"} : {clearRnltd: true}; };
+// Excel keeps dates as day numbers; a far-off number such as 1027428 means open-ended.
+const dayNumber = v => { const s = text(v); if (/^\d+(\.\d+)?$/.test(s)) return Math.floor(Number(s)); const iso = readDate(s); return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Math.round((Date.parse(iso) - Date.UTC(1899, 11, 30)) / 86400000) : NaN; };
+const todayNumber = () => { const d = new Date(); return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 86400000); };
+// A funding value that clearly means funded; anything else that isn't unfunded (such as OTHER) gets its own Leave out box.
+const plainlyFunded = v => /^(FUNDED|F|Y|YES|TRUE|1)?$/i.test(text(v));
+const KIND_NAMES = {people: "Import roster", positions: "Import position numbers", both: "Import positions and incumbents"};
+// A column headed "Unfunded" holds Yes for unfunded; a funding status column holds the word.
+const unfundedTest = header => /^UN-?FUNDED\??$/i.test(text(header)) ? v => /^(Y|YES|TRUE|1|X|UNFUNDED)$/i.test(text(v)) : isUnfunded;
+
+// Guesses what a sheet holds from its column names.
+function detectKind(headers) {
+    const H = headers.map(h => text(h).toUpperCase()), has = re => H.some(h => re.test(h));
+    const usable = list => H.some(h => !BLOCKED.test(h) && list.some(re => re.test(h)));
+    if (has(/^POSITION NUMBER$/) && has(/^DUTY TITLE$/) && (has(/^LEVEL$/) || has(/^REPORTS TO POSITION NUMBER$/))) return "chart";
+    if (has(/^TYPE$/) && has(/^PERSON$/) && has(/^FROM$/) && has(/^TO$/)) return "moves";
+    if (has(/^TIMES ON CHART$/)) return has(/^POSITION NUMBER$/) ? "positions" : "people";
+    // POS, POSITION or BILLET as a word of its own: DISPOSITION and POSITIONS don't count.
+    const pos = usable(FIELDS.positions[0].guess);
+    const name = usable(FIELDS.both.find(f => f.key === "name").guess);
+    return pos && name ? "both" : pos ? "positions" : name ? "people" : "";
+}
+// "Unfunded", "U", "N", "No", "Not funded", "False", "0" all mean unfunded.
+const isUnfunded = v => /UNFUND|NOT[ _]?FUND|^(U|N|NO|FALSE|0)$/i.test(text(v));
+
+function startImport() {
+    const input = el("import-file");
+    input.value = "";
+    input.click();
+}
+
+// One Import for every kind of file: it looks at the column names, says what it found, and lets you correct it.
+async function importFile(file) {
+    say("");
+    try {
+        if (!canSave) throw new Error("This browser can't save to a local file, so it can't import. Open this page in Microsoft Edge or Chrome on a computer.");
+        const sheets = (await readTable(file)).filter(s => s.rows.some(r => r.some(c => text(c))));
+        if (!sheets.length) throw new Error(`${file.name} has nothing in it to import.`);
+        const found = sheets.filter(s => !s.hidden).map(s => {
+            const headerRow = findHeader(s.rows);
+            return {sheet: s, headerRow, kind: detectKind(s.rows[headerRow] || [])};
+        });
+        // A workbook with a roster on one sheet and positions on another imports both, one after the other.
+        const roster = found.find(f => f.kind === "people"), billets = found.find(f => f.kind === "positions");
+        if (roster && billets) {
+            const k = await choose(`${file.name} has a roster on the sheet "${roster.sheet.name}" and position numbers on "${billets.sheet.name}".`,
+                [["one", "Import one sheet"], ["two", "Import both", "primary"]]);
+            if (!k) return;
+            if (k === "two") {
+                for (const f of [roster, billets]) {
+                    const picked = await mapColumns(f.kind, file.name, sheets, f.sheet);
+                    if (!picked || await applyImport(f.kind, picked.records, picked.asOf, file.name, picked.left) === false) return;
+                }
+                return;
+            }
+        }
+        const first = found.find(f => f.kind) || found[0] || {sheet: sheets[0], headerRow: findHeader(sheets[0].rows), kind: ""};
+        if (first.kind === "moves") throw new Error("That's a Moves export. It's a report of the proposed chart, so there is nothing in it to import. Import a chart export instead.");
+        const said = {people: "a roster", positions: "a position list", both: "a list of positions with the people in them", chart: "a chart exported from this page"};
+        const order = ["chart", "both", "positions", "people"].filter(k => k !== "chart" || first.kind === "chart");
+        if (first.kind) order.unshift(...order.splice(order.indexOf(first.kind), 1));
+        const kind = await pickKind(first.kind ? `${file.name} looks like ${said[first.kind]}. Import it as:` : `What is in ${file.name}?`, order, first.kind);
+        if (!kind) return;
+        if (kind === "chart") return await importChart(first.sheet, first.headerRow, file.name);
+        const picked = await mapColumns(kind, file.name, sheets, first.sheet);
+        if (picked) await applyImport(kind, picked.records, picked.asOf, file.name, picked.left);
+    } catch (error) { say(error.message); }
+}
+
+const KINDS = {
+    both: ["Positions with their incumbents", "Adds positions and people together, and can put each person on the tile with their position number."],
+    positions: ["A position list", "Position numbers, AFSC, grade and funding status."],
+    people: ["A roster of people", "Names, grades and AFSCs, plus RNLTD if the file has it."],
+    chart: ["A chart exported from this page", "Rebuilds the current or proposed chart from the file."]
+};
+function pickKind(message, keys, suggested) {
+    return new Promise(resolve => {
+        const d = node("dialog", undefined, "ask"), list = node("div", undefined, "kinds"), c = node("div", undefined, "controls");
+        for (const k of keys) {
+            const b = button("", "kind", () => d.close(k));
+            b.append(node("b", KINDS[k][0]), node("span", KINDS[k][1]));
+            list.append(b);
+        }
+        c.append(button("Cancel", "", () => d.close("")));
+        d.append(node("p", message), list, c);
+        d.addEventListener("close", () => { d.remove(); resolve(d.returnValue || null); }, {once: true});
+        document.body.append(d);
+        d.showModal();
+        list.querySelector(".kind").focus();
+    });
+}
+
+function mapColumns(kind, fileName, sheets, start) {
+    return new Promise(resolve => {
+        let sheet = start || sheets.find(s => !s.hidden) || sheets[0], headerRow = findHeader(sheet.rows), pick = {};
+        const leaveOut = new Set();  // "unfunded", or a funding value such as OTHER
+        const d = node("dialog", undefined, "mapper");
+        let result = null;
+        const draw = (guess = true) => {
+            d.replaceChildren();
+            const rows = sheet.rows, headers = (rows[headerRow] || []).map(text);
+            const width = Math.max(headers.length, ...rows.slice(headerRow + 1, headerRow + 200).map(r => r.length));
+            const columns = [];
+            for (let i = 0; i < width; i++) {
+                const h = headers[i] || `Column ${colName(i)}`;
+                if (headers[i] || rows.slice(headerRow + 1).some(r => text(r[i]))) columns.push({i, h, blocked: BLOCKED.test(h)});
+            }
+            if (guess) {
+                pick = {};
+                const used = new Set();
+                for (const f of FIELDS[kind]) {
+                    pick[f.key] = -1;
+                    for (const re of f.guess) {
+                        const c = columns.find(c => !used.has(c.i) && !c.blocked && re.test(c.h));
+                        if (c) { pick[f.key] = c.i; used.add(c.i); break; }
+                    }
+                }
+            }
+            d.append(node("h2", KIND_NAMES[kind]), node("p", fileName + (sheets.length > 1 ? ` · sheet "${sheet.name}"` : ""), "note"));
+            const grid = node("div", undefined, "map-grid");
+            if (sheets.length > 1) {
+                const s = node("select");
+                sheets.forEach((x, i) => s.append(new Option(x.name + (x.hidden ? " (hidden)" : ""), i, false, x === sheet)));
+                s.onchange = () => { sheet = sheets[s.value]; headerRow = findHeader(sheet.rows); draw(); };
+                grid.append(node("span", "Sheet"), s);
+            }
+            const hr = node("input");
+            hr.type = "number"; hr.min = 1; hr.value = headerRow + 1; hr.style.width = "80px";
+            hr.onchange = () => { headerRow = Math.max(0, (Number(hr.value) || 1) - 1); draw(); };
+            grid.append(node("span", "Column names are on row"), hr);
+            for (const f of FIELDS[kind]) {
+                if (f.after && pick[f.after] < 0) { pick[f.key] = -1; continue; }
+                const s = node("select");
+                s.append(new Option(f.need ? "Choose a column" : "(none)", -1));
+                for (const c of columns) if (!c.blocked) s.append(new Option(c.h, c.i, false, c.i === pick[f.key]));
+                s.onchange = () => { pick[f.key] = Number(s.value); draw(false); };
+                grid.append(node("span", f.label + (f.need ? " *" : "")), s);
+            }
+            d.append(grid);
+            const blocked = columns.filter(c => c.blocked).length;
+            if (blocked) d.append(node("p", `${blocked} columns, such as SSN, birth date, home address and phone, are never read into the page.`, "note"));
+            if (kind !== "people" && pick.funding >= 0) {
+                const test = unfundedTest(headers[pick.funding]), counts = new Map();
+                let unfunded = 0;
+                const today = todayNumber();
+                for (const r of rows.slice(headerRow + 1)) {
+                    if (!text(r[pick.number])) continue;
+                    if (dayNumber(pick.eff >= 0 ? r[pick.eff] : "") > today || dayNumber(pick.thru >= 0 ? r[pick.thru] : "") < today) continue;
+                    const v = text(r[pick.funding]);
+                    if (test(v)) unfunded++;
+                    else if (!plainlyFunded(v)) counts.set(v.toUpperCase(), (counts.get(v.toUpperCase()) || 0) + 1);
+                }
+                const box = node("div", undefined, "keep leave");
+                const tick = (key, label) => {
+                    const lab = node("label", undefined, "check"), cb = node("input");
+                    cb.type = "checkbox"; cb.checked = leaveOut.has(key);
+                    cb.onchange = () => { if (cb.checked) leaveOut.add(key); else leaveOut.delete(key); };
+                    lab.append(cb, document.createTextNode(label));
+                    box.append(lab);
+                };
+                if (unfunded) tick("unfunded", `Unfunded positions (${unfunded})`);
+                for (const [v, n] of counts) tick("v:" + v, `Positions marked ${v} (${n}), which count as funded`);
+                if (box.childNodes.length) d.append(node("p", "Leave out:", "note"), box);
+                if (test === isUnfunded) d.append(node("p", 'Funding: "Unfunded", "Not funded", "U", "N", "No" or "0" mark a position unfunded.', "note"));
+            }
+            const mapped = new Set(Object.values(pick));
+            const extras = columns.filter(c => !c.blocked && !mapped.has(c.i));
+            const keep = new Set([...d.querySelectorAll("[data-keep]:checked")].map(x => Number(x.dataset.keep)));
+            if (extras.length) {
+                const det = node("details"), box = node("div", undefined, "keep");
+                det.append(node("summary", `Also keep other columns (${extras.length} available, none kept unless you tick them)`));
+                for (const c of extras) {
+                    const lab = node("label", undefined, "check"), cb = node("input");
+                    cb.type = "checkbox"; cb.dataset.keep = c.i; cb.checked = keep.has(c.i);
+                    lab.append(cb, document.createTextNode(c.h));
+                    box.append(lab);
+                }
+                det.append(box);
+                d.append(det);
+            }
+            const sample = rows.slice(headerRow + 1).filter(r => r.some(c => text(c))).slice(0, 3);
+            const shown = FIELDS[kind].filter(f => pick[f.key] >= 0);
+            if (shown.length && sample.length) {
+                const table = node("table", undefined, "preview"), head = node("tr");
+                for (const f of shown) head.append(node("th", f.label));
+                table.append(head);
+                for (const r of sample) {
+                    const tr = node("tr");
+                    for (const f of shown) tr.append(node("td", text(r[pick[f.key]])));
+                    table.append(tr);
+                }
+                d.append(node("p", "First rows:", "note"), table);
+            }
+            const msg = node("p", "", "note");
+            const c = node("div", undefined, "controls");
+            c.append(button("Cancel", "", () => d.close()), button("Next", "primary", () => {
+                const need = FIELDS[kind].find(f => f.need && pick[f.key] < 0);
+                if (need) { msg.textContent = `Choose the ${need.label.toLowerCase()} column.`; return; }
+                const kept = [...d.querySelectorAll("[data-keep]:checked")].map(x => Number(x.dataset.keep));
+                const nameOf = i => headers[i] || `Column ${colName(i)}`;
+                const records = [], unf = pick.funding >= 0 ? unfundedTest(headers[pick.funding]) : () => false;
+                const today = todayNumber(), left = {expired: 0, unfunded: 0, other: 0};
+                for (const r of rows.slice(headerRow + 1)) {
+                    const get = key => pick[key] >= 0 ? text(r[pick[key]]) : "";
+                    const extra = {};
+                    for (const i of kept) if (text(r[i])) extra[nameOf(i)] = text(r[i]);
+                    if (kind === "people") {
+                        const name = formatName(get("name"));
+                        if (!name) continue;
+                        const rec = {name, grade: cleanGrade(get("grade")), afsc: cleanAfsc(get("afsc")), extra};
+                        // Only a chosen column changes gain/loss marks; otherwise the marks made here stay.
+                        if (pick.rnltd >= 0) Object.assign(rec, rnltdFields(get("rnltd")));
+                        records.push(rec);
+                    } else {
+                        const number = formatPos(get("number"));
+                        if (!number) continue;
+                        // Rows not in effect today (a UMD lists a position's old and new versions) are left out.
+                        const eff = dayNumber(get("eff")), thru = dayNumber(get("thru"));
+                        if (eff > today || thru < today) { left.expired++; continue; }
+                        const fund = get("funding");
+                        const rec = {number, afsc: cleanAfsc(get("afsc")), grade: cleanGrade(get("grade")), unfunded: unf(fund), office: get("office"), extra,
+                            funded: pick.funding >= 0 && Boolean(fund) && !unf(fund), auth: Boolean(get("afsc") || get("grade") || fund)};
+                        rec.skip = (rec.unfunded && leaveOut.has("unfunded")) ? "unfunded" : (!rec.unfunded && leaveOut.has("v:" + fund.toUpperCase())) ? "other" : "";
+                        if (kind === "both") Object.assign(rec, {name: formatName(get("name")), pgrade: cleanGrade(get("pgrade")), pafsc: cleanAfsc(get("pafsc")),
+                            rnltd: pick.rnltd >= 0 ? rnltdFields(get("rnltd")) : null});
+                        if (rec.skip && kind === "positions") { left[rec.skip]++; continue; }
+                        records.push(rec);
+                    }
+                }
+                if (!records.length) { msg.textContent = left.expired + left.unfunded + left.other ? "Every row is left out." : "No rows have a value in that column."; return; }
+                const asOf = rows.slice(0, headerRow).flat().map(text).find(x => /^as of\b/i.test(x))?.replace(/^as of[:\s]*/i, "") || "";
+                result = {records, asOf, left};
+                d.close();
+            }));
+            d.append(msg, c);
+        };
+        draw();
+        d.addEventListener("close", () => { d.remove(); resolve(result); }, {once: true});
+        document.body.append(d);
+        d.showModal();
+    });
+}
+
+// Matches each row to what is already in the page: people by name, positions by number.
+// Rows not seen before are added. Records missing from the file are marked, never deleted,
+// because they may be on the chart.
+function merge(kind, d, records, markGone = true) {
+    const key = kind === "people" ? r => nameKey(r.name) : r => numKey(r.number);
+    const existing = d[kind], pool = new Map();
+    for (const x of existing) { const k = key(x); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(x); }
+    const seen = new Set(), counts = new Map();
+    let added = 0, updated = 0, same = 0, repeats = 0;
+    for (const full of records) {
+        const {clearRnltd, ...r} = full, k = key(r);
+        counts.set(k, (counts.get(k) || 0) + 1);
+        if (counts.get(k) === 2) repeats++;
+        let match = (pool.get(k) || []).find(x => !seen.has(x.id));
+        if (!match && kind === "people") {
+            const close = existing.filter(x => !seen.has(x.id) && sameName(x.name, r.name));
+            if (close.length === 1) {
+                match = close[0];
+                // Keep whichever spelling has more of the name.
+                if (nameWords(match.name).length > nameWords(r.name).length) r.name = match.name;
+            }
+        }
+        if (match) {
+            seen.add(match.id);
+            const before = JSON.stringify(match);
+            Object.assign(match, r, {gone: false, manual: false});
+            if (clearRnltd && match.projected_from === "rnltd") Object.assign(match, {projected: "", projected_date: "", projected_from: ""});
+            if (JSON.stringify(match) === before) same++; else updated++;
+        } else {
+            const x = {id: newId(), ...r, gone: false, manual: false};
+            existing.push(x);
+            seen.add(x.id);
+            added++;
+        }
+    }
+    let gone = 0;
+    if (markGone) for (const x of existing) if (!seen.has(x.id) && !x.manual) { x.gone = true; gone++; }
+    // Funding status follows the position list onto tiles that carry the number.
+    let refunded = 0;
+    if (kind === "positions") {
+        const status = new Map();
+        for (const p of existing.filter(p => !p.gone)) {
+            const k = numKey(p.number);
+            status.set(k, status.has(k) && status.get(k) !== p.unfunded ? null : p.unfunded);
+        }
+        for (const t of [...d.current, ...(d.proposed || [])]) {
+            const s = status.get(numKey(t.number));
+            if (typeof s === "boolean" && s !== t.unfunded) { t.unfunded = s; t.updated_at = stamp(); refunded++; }
+        }
+    }
+    return {added, updated, same, gone, repeats, refunded};
+}
+
+// Puts each incumbent on the current chart's tile with their position number, when that tile is the
+// only one with the number, is vacant, and the person isn't on the chart already.
+function placeByNumber(d, records) {
+    const byNum = new Map(), on = new Set(d.current.map(t => t.person).filter(Boolean));
+    for (const t of d.current) if (t.number) { const k = numKey(t.number); if (!byNum.has(k)) byNum.set(k, []); byNum.get(k).push(t); }
+    const n = {placed: 0, already: 0, taken: 0, elsewhere: 0, many: 0, missing: 0};
+    for (const r of [...records].sort((a, b) => b.funded - a.funded)) {
+        if (r.skip) continue;
+        const p = r.name && findPerson(d.people, r.name);
+        if (!p) continue;
+        const tiles = byNum.get(numKey(r.number)) || [];
+        if (!tiles.length) { n.missing++; continue; }
+        if (tiles.length > 1) { n.many++; continue; }
+        const t = tiles[0];
+        if (t.person === p.id) n.already++;
+        else if (t.person) n.taken++;
+        else if (on.has(p.id)) n.elsewhere++;
+        else { t.person = p.id; t.updated_at = stamp(); on.add(p.id); n.placed++; }
+    }
+    return n;
+}
+
+// A UPMR can list a position on two rows, one with the authorization and one with the person, or two
+// people on one number. Each number becomes one position: details from a row that has them, and
+// unfunded only if every row with a funding value says so.
+function positionsFrom(records) {
+    const byNum = new Map();
+    for (const r of records) {
+        const k = numKey(r.number), had = byNum.get(k);
+        if (!had) { byNum.set(k, {...r, rows: [r]}); continue; }
+        had.rows.push(r);
+        if (!had.auth && r.auth) Object.assign(had, {afsc: r.afsc, grade: r.grade, office: r.office || had.office, auth: true, number: r.number});
+        if (!had.office && r.office) had.office = r.office;
+    }
+    return [...byNum.values()].map(p => {
+        const valued = p.rows.filter(r => r.funded || r.unfunded);
+        const unfunded = valued.length > 0 && valued.every(r => r.unfunded);
+        const skip = p.rows.every(r => r.skip) ? p.rows[0].skip : "";
+        return {number: p.number, afsc: p.afsc, grade: p.grade, unfunded, office: p.office, extra: p.extra, skip};
+    });
+}
+
+// Records on each position who the file says is in it (funded rows first), so dragging the position
+// onto the chart brings the person along. Positions not in the file keep what they had.
+function storeIncumbents(d, records) {
+    const byNum = new Map();
+    for (const r of [...records].sort((a, b) => b.funded - a.funded)) {
+        const k = numKey(r.number);
+        if (!byNum.has(k)) byNum.set(k, []);
+        const id = r.name && findPerson(d.people, r.name)?.id;
+        if (id && !byNum.get(k).includes(id)) byNum.get(k).push(id);
+    }
+    let n = 0;
+    for (const p of d.positions) {
+        const k = numKey(p.number);
+        if (!byNum.has(k)) continue;
+        p.incumbents = byNum.get(k);
+        if (p.incumbents.length && !p.gone) n++;
+    }
+    return n;
+}
+
+async function applyBoth(records, asOf, fileName, left = {}) {
+    const merged = positionsFrom(records), positions = merged.filter(p => !p.skip).map(({skip, ...p}) => p);
+    for (const p of merged) if (p.skip) left[p.skip] = (left[p.skip] || 0) + 1;
+    const seenNames = new Set();
+    const people = records.filter(r => r.name && !seenNames.has(nameKey(r.name)) && seenNames.add(nameKey(r.name)))
+        .map(r => ({name: r.name, grade: r.pgrade, afsc: r.pafsc, extra: {}, ...(r.rnltd || {})}));
+    const trial = structuredClone(data || {people: [], positions: [], current: [], proposed: null});
+    // A file like a UPMR covers only some positions and people, so it adds and updates but marks nothing missing.
+    const a = merge("positions", trial, positions, false), b = merge("people", trial, people, false), c = placeByNumber(trial, records);
+    const withIncumbent = storeIncumbents(trial, records);
+    const lines = [
+        `${positions.length} positions and ${people.length} people in ${fileName}${asOf ? ` (as of ${asOf})` : ""}.`,
+        `Positions: ${a.added} new, ${a.updated} updated, ${a.same} unchanged.`,
+        `People: ${b.added} new, ${b.updated} updated, ${b.same} unchanged.`
+    ];
+    if (a.refunded) lines.push(`${a.refunded} ${a.refunded === 1 ? "tile changes" : "tiles change"} funding status to match.`);
+    if (leftLine(left)) lines.push(leftLine(left));
+    const skipped = [[c.already, "already in place"], [c.taken, "whose tile has someone else"], [c.elsewhere, "already on another tile"],
+        [c.many, "whose number is on more than one tile"], [c.missing, "whose number isn't on the chart"]].filter(x => x[0]).map(x => `${x[0]} ${x[1]}`);
+    if (withIncumbent) lines.push(`${withIncumbent} positions will remember who is in them: drag one onto the chart and its incumbent comes along.`);
+    if (c.placed) lines.push(`${c.placed} ${c.placed === 1 ? "person" : "people"} can go on the current chart's tile with their position number now.`);
+    if (skipped.length && trial.current.length) lines.push(`Not placed: ${skipped.join(", ")}.`);
+    const options = c.placed ? [["yes", "Import only"], ["place", `Import and place ${c.placed}`, "primary"]] : [["yes", "Import", "primary"]];
+    const go = await choose(lines.join("\n"), options);
+    if (!go) return false;
+    const ok = await attempt(() => change(latest => {
+        merge("positions", latest, positions, false);
+        merge("people", latest, people, false);
+        storeIncumbents(latest, records);
+        if (go === "place") placeByNumber(latest, records);
+        latest.positions_as_of = latest.people_as_of = asOf;
+        return {};
+    }));
+    if (ok === false) return false;
+    listTab = "positions";
+    listFilter = "all";
+    say(`Imported ${positions.length} positions and ${people.length} people${go === "place" ? `, and placed ${c.placed}` : ""}.`);
+    render();
+}
+
+const leftLine = (left = {}) => {
+    const parts = [[left.unfunded, "unfunded"], [left.other, "marked otherwise"], [left.expired, "not in effect today"]].filter(x => x[0]).map(x => `${x[0]} ${x[1]}`);
+    return parts.length ? `Left out: ${parts.join(", ")}.` : "";
+};
+
+async function applyImport(kind, records, asOf, fileName, left) {
+    if (kind === "both") return applyBoth(records, asOf, fileName, left);
+    if (kind === "positions") records = records.map(({funded, auth, skip, ...r}) => r);
+    const people = kind === "people";
+    const trial = merge(kind, structuredClone(data || {people: [], positions: [], current: [], proposed: null}), records);
+    const lines = [
+        `${records.length} ${people ? (records.length === 1 ? "person" : "people") : (records.length === 1 ? "position" : "positions")} in ${fileName}${asOf ? ` (as of ${asOf})` : ""}.`,
+        `${trial.added} new, ${trial.updated} updated, ${trial.same} unchanged.`
+    ];
+    if (trial.gone) lines.push(`${trial.gone} ${people ? "people in the page aren't" : "positions in the page aren't"} in this file. They stay, marked as missing from the latest import.`);
+    if (trial.repeats) lines.push(trial.repeats === 1 ? `1 ${people ? "name appears" : "position number appears"} more than once in the file. Each copy is kept.`
+        : `${trial.repeats} ${people ? "names appear" : "position numbers appear"} more than once in the file. Each copy is kept.`);
+    if (trial.refunded) lines.push(`${trial.refunded} ${trial.refunded === 1 ? "tile changes" : "tiles change"} funding status to match.`);
+    if (leftLine(left)) lines.push(leftLine(left));
+    if (!await ask(lines.join("\n"), "Import")) return false;
+    const ok = await attempt(() => change(latest => {
+        merge(kind, latest, records);
+        latest[people ? "people_as_of" : "positions_as_of"] = asOf;
+        return {};
+    }));
+    if (ok === false) return false;
+    listTab = kind;
+    listFilter = "all";
+    say(`Imported ${records.length} ${people ? "people" : "positions"}.`);
+    render();
+}
+
+/* ---------- Importing a chart export ---------- */
+
+// Rebuilds a chart from this page's chart CSV. Level and row order give who reports to whom; without
+// Level it falls back to "Reports to position number". Tile IDs, when present, keep the proposed chart's
+// comparison working. Names are matched to the roster; names not on it are added by hand.
+function chartFromRows(sheet, headerRow) {
+    const headers = (sheet.rows[headerRow] || []).map(h => text(h).toUpperCase());
+    const col = name => headers.indexOf(name.toUpperCase());
+    const c = {level: col("Level"), number: col("Position number"), afsc: col("AFSC"), grade: col("Grade"), title: col("Duty title"),
+        section: col("Office"), name: col("Incumbent"), pgrade: col("Incumbent grade"), pafsc: col("Incumbent AFSC"),
+        reports: col("Reports to position number"), unfunded: col("Unfunded"), description: col("Billet description"), id: col("Tile ID")};
+    const get = (r, k) => c[k] >= 0 ? text(r[c[k]]) : "";
+    const items = [], ids = new Set();
+    for (const r of sheet.rows.slice(headerRow + 1)) {
+        if (!r.some(x => text(x))) continue;
+        let id = get(r, "id");
+        if (!/^[\w-]{1,80}$/.test(id) || ids.has(id)) id = newId();
+        ids.add(id);
+        items.push({id, level: Number(get(r, "level")), number: formatPos(get(r, "number")), afsc: cleanAfsc(get(r, "afsc")), grade: cleanGrade(get(r, "grade")),
+            title: get(r, "title"), section: get(r, "section"), name: formatName(get(r, "name")), pgrade: cleanGrade(get(r, "pgrade")),
+            pafsc: cleanAfsc(get(r, "pafsc")), reports: get(r, "reports"), unfunded: /^(Y|YES|TRUE|1|X)$/i.test(get(r, "unfunded")),
+            description: c.description >= 0 ? String(r[c.description] ?? "").replace(/\s+$/, "") : ""});
+    }
+    if (!items.length) throw new Error("That chart file has no positions in it.");
+    const byLevel = items.every(i => Number.isInteger(i.level) && i.level >= 1), stack = [];
+    for (const i of items) {
+        i.parent = null;
+        if (byLevel) {
+            stack.length = i.level - 1;
+            const up = stack[i.level - 2];
+            if (i.level > 1 && up) i.parent = up.id;
+            stack[i.level - 1] = i;
+        }
+        if (!i.parent && i.reports && !(byLevel && i.level === 1)) i.parent = items.find(u => u !== i && numKey(u.number) === numKey(i.reports))?.id || null;
+    }
+    return items;
+}
+
+// Gives each item a person id from the roster in d, adding people who aren't on it. Returns how many were added.
+function matchPeople(d, items) {
+    let added = 0;
+    for (const i of items) {
+        i.person = null;
+        if (!i.name) continue;
+        const k = nameKey(i.name), g = i.pgrade;
+        const hits = d.people.filter(p => nameKey(p.name) === k);
+        let p = hits.find(p => !p.gone && (!g || p.grade === g)) || hits.find(p => !p.gone) || hits[0] || findPerson(d.people, i.name);
+        if (!p) {
+            p = {id: newId(), name: i.name, grade: g, afsc: i.pafsc, extra: {}, gone: false, manual: true};
+            d.people.push(p);
+            added++;
+        }
+        i.person = p.id;
+    }
+    return added;
+}
+
+function tilesFrom(items) {
+    const order = new Map();
+    return cleanTiles(items.map(i => {
+        const n = (order.get(i.parent) || 0) + 1;
+        order.set(i.parent, n);
+        return {id: i.id, parent: i.parent, order: n, number: i.number, afsc: i.afsc, grade: i.grade, title: i.title, section: i.section,
+            person: i.person, description: i.description, unfunded: i.unfunded, updated_at: stamp()};
+    }));
+}
+
+async function importChart(sheet, headerRow, fileName) {
+    const items = chartFromRows(sheet, headerRow);
+    const trial = structuredClone(data || {people: [], positions: [], current: [], proposed: null});
+    const added = matchPeople(trial, items), named = items.filter(i => i.name).length;
+    const lines = [`${fileName} has ${items.length} positions, ${named} of them filled.`];
+    if (named) lines.push(added ? `${named - added} ${named - added === 1 ? "name matches" : "names match"} the roster. ${added === 1 ? "1 isn't" : `${added} aren't`} on it and will be added to People by hand.` : "Every name matches the roster.");
+    lines.push("Replacing a chart can't be undone, except by importing an export of the old one.");
+    const options = [["current", "Replace the current chart", "sure"], ["proposed", data?.proposed ? "Replace the proposed chart" : "Use as the proposed chart", "primary"]];
+    const where = await choose(lines.join("\n"), options);
+    if (!where) return;
+    const ok = await attempt(() => change(latest => {
+        const fresh = structuredClone(items);
+        matchPeople(latest, fresh);
+        latest[where] = tilesFrom(fresh);
+        return {};
+    }));
+    if (ok === false) return;
+    view = where;
+    focus = null;
+    selected = null;
+    say(`Imported ${items.length} positions into the ${where} chart.`);
+    render();
+}
+
+/* ---------- CSV export ---------- */
+
+function csvCell(v) {
+    let s = String(v ?? "");
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;  // So Excel doesn't run it as a formula.
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function download(kind, rows) {
+    const blob = new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\r\n")], {type: "text/csv"});
+    const a = node("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `org-chart-${kind}-${today()}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function chartRows(tops) {
+    const rows = [["Level", "Position number", "AFSC", "Grade", "Duty title", "Office", "Incumbent", "Incumbent grade", "Incumbent AFSC",
+        "Reports to position number", "Reports to duty title", "Reports to incumbent", "Unfunded", "Duplicate position number", "Billet description", "Incumbent projected", "Incumbent projected date", "Tile ID"]];
+    const walk = (t, level) => {
+        const p = personOf(t), up = ix.byId.get(t.parent), upPerson = personOf(up);
+        rows.push([level, t.number, t.afsc, t.grade, t.title, t.section, p?.name || "", p?.grade || "", p?.afsc || "",
+            up?.number || "", up?.title || "", upPerson ? personLabel(upPerson) : "", t.unfunded ? "Yes" : "", isDup(t) ? "Yes" : "", t.description,
+            p?.projected ? (p.projected === "gain" ? "Gain" : "Loss") : "", p?.projected ? p.projected_date : "", t.id]);
+        for (const k of kidsOf(t.id)) walk(k, level + 1);
+    };
+    for (const t of tops) walk(t, 1);
+    return rows;
+}
+
+function peopleRows() {
+    const keys = [...new Set(data.people.flatMap(p => Object.keys(p.extra)))];
+    const rows = [["Name", "Grade", "AFSC", "Times on chart", "Positions", "Status", "Projected", "Projected date", "Projected note", ...keys]];
+    for (const p of [...data.people].sort(byName)) {
+        const on = ix.placed.get(p.id) || [];
+        rows.push([p.name, p.grade, p.afsc, on.length, on.map(shortLabel).join("; "),
+            p.gone ? "Not in latest roster" : p.manual ? "Added by hand" : "", p.projected ? (p.projected === "gain" ? "Gain" : "Loss") : "",
+            p.projected_date, p.projected_note, ...keys.map(k => p.extra[k] || "")]);
+    }
+    return rows;
+}
+
+function positionRows() {
+    const keys = [...new Set(data.positions.flatMap(p => Object.keys(p.extra)))];
+    const rows = [["Position number", "AFSC", "Grade", "Unfunded", "Office", "Times on chart", "Duty title on chart", "Incumbent", "Assigned in UPMR", "Status", ...keys]];
+    for (const p of [...data.positions].sort((a, b) => a.number.localeCompare(b.number, undefined, {numeric: true}))) {
+        const on = ix.tiles.filter(t => numKey(t.number) === numKey(p.number));
+        rows.push([p.number, p.afsc, p.grade, p.unfunded ? "Yes" : "", p.office, on.length, on.map(t => t.title).filter(Boolean).join("; "),
+            on.map(personOf).filter(Boolean).map(personLabel).join("; "), (p.incumbents || []).map(id => ix.people.get(id)).filter(Boolean).map(personLabel).join("; "), p.gone ? "Not in latest position list" : p.manual ? "Added by hand" : "", ...keys.map(k => p.extra[k] || "")]);
+    }
+    return rows;
+}
+
+function movesRows() {
+    const {moves: list2, vacated} = moves();
+    const rows = [["Type", "Person", "Grade", "AFSC", "From", "To"]];
+    for (const m of list2) rows.push([m.type, m.person.name, m.person.grade, m.person.afsc, m.from, m.to]);
+    for (const t of vacated) rows.push(["Left vacant", "", "", "", shortLabel(t), ""]);
+    return rows;
+}
+
+async function exportFlow() {
+    if (!data) return say("There is nothing to export yet.");
+    const options = [["chart", `Chart (${view})`, "primary"]];
+    if (focus) options.push(["branch", "This branch only"]);
+    options.push(["people", "People"], ["positions", "Positions"]);
+    if (data.proposed) options.push(["moves", "Moves"]);
+    const k = await choose("Export which list as a CSV file? Excel opens it.", options);
+    if (k === "chart") download(view, chartRows(ix.roots));
+    else if (k === "branch") download(`${view}-branch`, chartRows([ix.byId.get(focus)]));
+    else if (k === "people") download("people", peopleRows());
+    else if (k === "positions") download("positions", positionRows());
+    else if (k === "moves") download("moves", movesRows());
+}
+
+/* ---------- Drawing ---------- */
+
+function node(tag, content, className) {
+    const made = document.createElement(tag);
+    if (content !== undefined) made.textContent = content;
+    if (className) made.className = className;
+    return made;
+}
+function button(label, className, action) {
+    const made = node("button", label, className);
+    made.type = "button";
+    made.onclick = action;
+    return made;
+}
+// Names end with a period ("Last, First M."), so a sentence ending with one doesn't get a second.
+const tidy = message => String(message).replace(/\.\.(?=\s|$)/g, ".");
+const say = message => { el("notice").textContent = tidy(message); };
+const kilobytes = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+function choose(message, options) {
+    return new Promise(resolve => {
+        const d = node("dialog", undefined, "ask"), c = node("div", undefined, "controls");
+        const cancel = button("Cancel", "", () => d.close(""));
+        c.append(cancel);
+        for (const [key, label, cls] of options) c.append(button(label, cls || "", () => d.close(key)));
+        d.append(node("p", tidy(message)), c);
+        d.addEventListener("close", () => { d.remove(); resolve(d.returnValue || null); }, {once: true});
+        document.body.append(d);
+        d.showModal();
+        cancel.focus();
+    });
+}
+const ask = (message, yes, danger = false) => choose(message, [["yes", yes, danger ? "sure" : "primary"]]).then(r => r === "yes");
+
+function formDialog(title, fields, yes, note = "") {
+    return new Promise(resolve => {
+        const d = node("dialog", undefined, "ask"), f = node("form"), inputs = {};
+        f.method = "dialog";
+        f.append(node("h2", title));
+        if (note) f.append(node("p", note, "note"));
+        for (const [key, label, opts = {}] of fields) {
+            const w = node("label", undefined, "field"), input = node(opts.options ? "select" : "input");
+            if (opts.options) for (const [v, l] of opts.options) input.append(new Option(l, v));
+            if (opts.type) input.type = opts.type;
+            if (opts.value) input.value = opts.value;
+            if (opts.required) input.required = true;
+            input.name = key;
+            w.append(node("span", label), input);
+            f.append(w);
+            inputs[key] = input;
+        }
+        const c = node("div", undefined, "controls"), ok = node("button", yes, "primary");
+        ok.value = "ok";
+        c.append(button("Cancel", "", () => d.close("")), ok);
+        f.append(c);
+        d.append(f);
+        d.addEventListener("close", () => {
+            d.remove();
+            resolve(d.returnValue === "ok" ? Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])) : null);
+        }, {once: true});
+        document.body.append(d);
+        d.showModal();
+        inputs[fields[0][0]].focus();
+    });
+}
+
+// The browser won't open its folder picker at this page's folder, so the bar says where that is.
+function pageFolder() {
+    if (location.protocol !== "file:") return "";
+    let path = decodeURIComponent(location.pathname).replace(/\/[^/]*$/, "");
+    if (/^\/[A-Za-z]:/.test(path)) path = path.slice(1).replace(/\//g, "\\");  // Windows: C:\Users\...
+    else if (location.host) path = `\\\\${location.host}${path.replace(/\//g, "\\")}`;  // A network share.
+    return path;
+}
+
+function renderFile() {
+    const bar = el("file-bar"), message = bar.querySelector("p");
+    bar.querySelectorAll("button").forEach(b => b.remove());
+    bar.hidden = Boolean(handle);
+    const add = (label, action, primary) => bar.append(button(label, primary ? "primary" : "", () => attempt(action)));
+    if (!canSave) {
+        message.textContent = "This browser can't save to a local file. Open this page in Microsoft Edge or Chrome on a computer.";
+    } else if (data) {
+        message.textContent = remembered ? "View only until you reconnect."
+            : "Found your data file. To make changes, connect the folder this page is in, once on this computer.";
+        if (remembered) add("Click to reconnect", reconnect, true);
+        add(remembered ? "Choose the folder again" : "Connect folder", pickFolder, !remembered);
+        add("Data file only", pickFile);
+    } else {
+        message.textContent = `There's no readable ${FILE_NAME} in the same folder as this page. Connect the folder to find it or start a new one.`;
+        if (remembered) add("Click to reconnect", reconnect, true);
+        add("Connect folder", pickFolder, !remembered);
+        add("Find my data file", pickFile);
+        add("Create a new data file", createFile);
+    }
+    const where = pageFolder();
+    if (canSave && !remembered && where) {
+        const line = node("span", "This page is in ", "where");
+        line.append(node("code", where));
+        message.append(line);
+    }
+    el("file-line").hidden = !handle;
+    if (handle) {
+        const asOf = [data.people_as_of && `roster as of ${data.people_as_of}`, data.positions_as_of && `positions as of ${data.positions_as_of}`].filter(Boolean);
+        el("file-line").querySelector("span").textContent = `Saving to ${handle.name}, ${kilobytes(size)}.` + (asOf.length ? ` Imports: ${asOf.join(", ")}.` : "");
+    }
+}
+
+// The bar over the chart shows only on the proposed chart, so it's never mistaken for the current one.
+function renderIssues() {
+    const box = el("issues");
+    box.replaceChildren();
+    if (data && view === "proposed") box.append(node("span", "PROPOSED: planning only", "plan-note"));
+}
+
+function renderCrumbs() {
+    const nav = el("crumbs");
+    nav.replaceChildren();
+    const all = button("Whole chart", focus ? "crumb" : "crumb here", () => { focus = null; render(); });
+    all.dataset.drop = "top";
+    all.title = "Drop a tile here to make it top level";
+    nav.append(all);
+    if (focus && ix.byId.has(focus)) {
+        for (const a of [...ancestors(focus), ix.byId.get(focus)]) {
+            nav.append(node("span", "›", "sep"), button(a.title || a.number || "Untitled", a.id === focus ? "crumb here" : "crumb", () => { focus = a.id; render(); }));
+        }
+    }
+    nav.append(node("span", "Scroll to zoom, drag open space to move. Double-click a tile to show only its branch. Drag tiles to change who they report to.", "hint"));
+}
+
+function tileEl(t) {
+    const p = personOf(t), dup = isDup(t), div = node("div", undefined, "tile");
+    div.dataset.id = t.id;
+    div.draggable = true;
+    div.tabIndex = 0;
+    div.classList.toggle("unfunded", t.unfunded);
+    div.classList.toggle("dup", dup);
+    div.classList.toggle("selected", t.id === selected);
+    const top = node("div", undefined, "t-top");
+    top.append(node("span", t.number || "No position #", t.number ? "" : "faint"), node("span", t.afsc), node("span", t.grade));
+    const name = node("div", p ? personLabel(p) : t.unfunded ? "Unfunded" : "Vacant", "t-name" + (p ? "" : " empty"));
+    if (p?.gone) { name.classList.add("gone"); name.title = "Not in the latest roster import"; }
+    if (p && ix.placed.get(p.id).length > 1) { name.classList.add("twice"); name.title = "On more than one tile"; }
+    const flags = [];
+    if (dup) flags.push(["DUP #", "dup"]);
+    if (t.unfunded) flags.push(["UNFUNDED", "unf"]);
+    if (p && afscMismatch(p.afsc, t.afsc)) flags.push(["AFSC", "afsc"]);
+    if (p?.projected) flags.push([[p.projected.toUpperCase(), showDate(p.projected_date).toUpperCase()].filter(Boolean).join(" "), p.projected, p.projected_note]);
+    if (ix.before) {
+        const b = ix.before.get(t.id);
+        if (!b) flags.push(["NEW", "new"]);
+        else if (b.person !== t.person) { flags.push(["CHANGED", "changed"]); div.classList.add("changed"); }
+    }
+    div.append(top, node("div", t.title || "Untitled", "t-title" + (t.title ? "" : " faint")), name);
+    if (flags.length) {
+        const f = node("div", undefined, "t-flags");
+        for (const [label, cls, tip] of flags) { const x = node("span", label, "flag " + cls); if (tip) x.title = tip; f.append(x); }
+        div.append(f);
+    }
+    return div;
+}
+
+/* Offices. A tile starts an office when its office symbol differs from the nearest one above it;
+   tiles left blank belong to the office above. The same office gets the same color everywhere. */
+const OFFICE_COLORS = ["#5b9be0", "#4fb386", "#d39a3c", "#a982dc", "#dc6f8a", "#3db3b8", "#a3ad4a", "#d2804c", "#7f8fe8", "#c47fc0"];
+const officeKey = v => text(v).trim().toUpperCase();
+let officeColors = new Map();
+// Offices in alphabetical order take the colors in turn, so neighbors rarely match and both charts agree.
+function colorOffices() {
+    const keys = new Set();
+    for (const t of [...(data?.current || []), ...(data?.proposed || [])]) if (officeKey(t.section)) keys.add(officeKey(t.section));
+    officeColors = new Map([...keys].sort().map((k, i) => [k, OFFICE_COLORS[i % OFFICE_COLORS.length]]));
+}
+function officeAbove(t) {
+    for (let u = ix.byId.get(t.parent), n = 0; u && n < 500; u = ix.byId.get(u.parent), n++) if (u.section) return officeKey(u.section);
+    return "";
+}
+const startsOffice = (t, above) => Boolean(officeKey(t.section)) && officeKey(t.section) !== above;
+// The office name in a small box above the tile, both in one column.
+function officeHead(t, tile) {
+    const head = node("div", undefined, "head"), label = node("div", t.section, "office-label");
+    label.style.setProperty("--office", officeColors.get(officeKey(t.section)) || OFFICE_COLORS[0]);
+    label.title = "Office: " + t.section;
+    head.append(label, tile);
+    return head;
+}
+
+function branch(t, level, above = officeAbove(t)) {
+    const b = node("div", undefined, "branch"), kids = kidsOf(t.id), tile = tileEl(t);
+    const mine = officeKey(t.section) || above;
+    b.append(startsOffice(t, above) ? officeHead(t, tile) : tile);
+    if (!kids.length) return b;
+    const open = expanded.has(t.id) || (level < depth - 1 && !collapsed.has(t.id));
+    const s = stats(t.id);
+    const more = button(open ? "−" : `+ ${s.total} below${s.vacant ? ` · ${s.vacant} vacant` : ""}${s.unfunded ? ` · ${s.unfunded} unfunded` : ""}${s.loss ? ` · ${s.loss} ${s.loss === 1 ? "loss" : "losses"}` : ""}${s.gain ? ` · ${s.gain} ${s.gain === 1 ? "gain" : "gains"}` : ""}`, "more", event => {
+        event.stopPropagation();
+        if (open) { collapsed.add(t.id); expanded.delete(t.id); } else { expanded.add(t.id); collapsed.delete(t.id); }
+        render();
+    });
+    more.title = open ? "Hide the positions under this one" : "Show the positions under this one";
+    tile.append(more);
+    if (!open) return b;
+    if (kids.length > 1 && kids.every(k => !kidsOf(k.id).length)) {
+        b.classList.add("stacked");
+        const stack = node("div", undefined, "stack");
+        for (const k of kids) {
+            const leaf = node("div", undefined, "leaf"), kt = tileEl(k);
+            if (startsOffice(k, mine)) { leaf.classList.add("labeled"); leaf.append(officeHead(k, kt)); } else leaf.append(kt);
+            stack.append(leaf);
+        }
+        b.append(stack);
+    } else {
+        const row = node("div", undefined, "kids");
+        for (const k of kids) row.append(branch(k, level + 1, mine));
+        b.append(row);
+    }
+    return b;
+}
+
+function renderTree() {
+    const tree = el("tree");
+    tree.replaceChildren();
+    if (focus && !ix.byId.has(focus)) focus = null;
+    if (!data) return;
+    colorOffices();
+    if (!ix.tiles.length) {
+        const box = node("div", undefined, "empty-chart");
+        box.append(node("p", view === "proposed" ? "The proposed chart is empty." :
+            "No positions yet. Start with the top position, then add the ones under it. You can also drag a position number from the Positions list onto this space."),
+            button("Add the top position", "primary", () => addTile(null)));
+        tree.append(box);
+        return;
+    }
+    if (focus) tree.append(branch(ix.byId.get(focus), 0));
+    else {
+        const forest = node("div", undefined, "forest");
+        for (const r of ix.roots) forest.append(branch(r, 0));
+        tree.append(forest);
+    }
+}
+
+const FILTERS = {
+    people: [["all", "All"], ["unplaced", "Not on chart"], ["placed", "On chart"], ["gain", "Projected gains"], ["loss", "Projected losses"]],
+    positions: [["all", "All"], ["unplaced", "Not on chart"], ["placed", "On chart"], ["unfunded", "Unfunded"]]
+};
+
+function renderLists() {
+    const people = data?.people || [], positions = data?.positions || [];
+    el("tab-people").textContent = `People (${people.filter(p => !p.gone).length})`;
+    el("tab-positions").textContent = `Positions (${positions.filter(p => !p.gone).length})`;
+    el("tab-people").setAttribute("aria-pressed", listTab === "people");
+    el("tab-positions").setAttribute("aria-pressed", listTab === "positions");
+    const filters = el("list-filters");
+    filters.replaceChildren();
+    if (!FILTERS[listTab].some(([key]) => key === listFilter)) listFilter = "all";
+    for (const [key, label] of FILTERS[listTab]) {
+        const b = button(label, "", () => { listFilter = key; renderLists(); });
+        b.setAttribute("aria-pressed", key === listFilter);
+        filters.append(b);
+    }
+    const terms = el("list-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = hay => terms.every(w => hay.toLowerCase().includes(w));
+    const rows = el("list-rows"), foot = el("list-foot");
+    rows.replaceChildren();
+    foot.replaceChildren();
+    const row = (kind, id, main, sub, badge, badgeClass, gone) => {
+        const r = node("div", undefined, "row" + (gone ? " gone" : ""));
+        r.draggable = true;
+        r.dataset.kind = kind;
+        r.dataset.id = id;
+        const m = node("div", undefined, "main");
+        m.append(node("div", main), node("div", sub, "sub"));
+        r.append(m, node("span", badge, "badge " + badgeClass));
+        rows.append(r);
+        return r;
+    };
+    let shown = 0;
+    if (listTab === "people") {
+        const test = {
+            all: () => true, unplaced: (p, n) => !p.gone && !n, placed: (p, n) => n > 0,
+            gain: p => p.projected === "gain", loss: p => p.projected === "loss"
+        }[listFilter] || (() => true);
+        // Gains and losses in date order; the rest by name.
+        // Which position each person is in, by the UPMR, to help find it.
+        const posOf = new Map();
+        for (const q of positions) for (const id of q.incumbents || []) { if (!posOf.has(id)) posOf.set(id, []); posOf.get(id).push(q.number); }
+        const order = listFilter === "gain" || listFilter === "loss" ? (a, b) => (a.projected_date || "9").localeCompare(b.projected_date || "9") || byName(a, b) : byName;
+        for (const p of [...people].sort(order)) {
+            const on = ix.placed.get(p.id) || [];
+            if (!test(p, on.length) || !matches(`${p.name} ${p.grade} ${p.afsc}`)) continue;
+            shown++;
+            const r = row("person", p.id, personLabel(p), [p.afsc, on[0] ? shortLabel(on[0]) : p.gone ? "Not in latest roster" : p.manual ? "Added by hand" : "Not on the chart",
+                on[0] ? "" : (posOf.get(p.id) || []).map(n => `in ${n}`).join(", ")].filter(Boolean).join(" · "),
+                on.length > 1 ? `×${on.length}` : on.length ? "ON" : "—", on.length > 1 ? "twice" : on.length ? "on" : "", p.gone);
+            if (p.projected) { const sub = r.querySelector(".sub"); sub.append(sub.textContent ? " · " : "", node("span", projectedLabel(p), p.projected)); }
+            r.title = "Click to edit, or to mark a projected gain or loss";
+            if (!on.length && (p.gone || p.manual)) r.append(button("×", "x", event => { event.stopPropagation(); removePerson(p); }));
+        }
+        foot.append(button("+ Add person", "", addPerson), button("Remove…", "danger", () => purgeFlow("people")), node("span", "Drag a person onto an empty tile to fill it, onto a filled tile to add them underneath or replace who is there, or onto open space to start a new branch."));
+    } else {
+        const test = {
+            all: () => true, unplaced: (p, n) => !p.gone && !n, placed: (p, n) => n > 0, unfunded: p => p.unfunded
+        }[listFilter] || (() => true);
+        for (const p of [...positions].sort((a, b) => a.number.localeCompare(b.number, undefined, {numeric: true}))) {
+            const n = ix.numbers.get(numKey(p.number)) || 0;
+            const inc = (p.incumbents || []).map(id => ix.people.get(id)).filter(Boolean);
+            if (!test(p, n) || !matches(`${p.number} ${p.afsc} ${p.grade} ${p.office} ${inc.map(x => x.name).join(" ")}`)) continue;
+            shown++;
+            const r = row("position", p.id, p.number, [p.afsc, p.grade, p.office, inc.map(personLabel).join(", "), p.unfunded ? "Unfunded" : "", p.gone ? "Not in latest list" : p.manual ? "Added by hand" : ""].filter(Boolean).join(" · "),
+                n > 1 ? `×${n}` : n ? "ON" : "—", (n > 1 ? "twice" : n ? "on" : "") + (p.unfunded ? " unf" : ""), p.gone);
+            if (!n && (p.gone || p.manual)) r.append(button("×", "x", event => { event.stopPropagation(); removePosition(p); }));
+        }
+        foot.append(button("+ Add position", "", addPosition), button("Remove…", "danger", () => purgeFlow("positions")), node("span", "Drag a position onto an empty tile to fill it, onto a filled tile to add it underneath, or onto open space to start a new branch."));
+    }
+    if (!shown) {
+        rows.append(node("div", !data ? "Connect your data file first."
+            : (listTab === "people" ? people : positions).length ? "Nothing matches."
+            : listTab === "people" ? "No people yet. Use Import, or + Add person." : "No positions yet. Use Import.", "list-empty"));
+    }
+    // Suggestions for the side panel.
+    const names = el("people-names"), numbers = el("pos-numbers");
+    names.replaceChildren(...[...people].filter(p => !p.gone).sort(byName).map(p => new Option(personKey(p))));
+    numbers.replaceChildren(...positions.filter(p => !p.gone).map(p => {
+        const o = new Option(p.number);
+        o.label = [p.afsc, p.grade, p.unfunded ? "unfunded" : ""].filter(Boolean).join(" · ");
+        return o;
+    }));
+    const offices = new Map();
+    for (const t of [...(data?.current || []), ...(data?.proposed || [])]) if (t.section && !offices.has(officeKey(t.section))) offices.set(officeKey(t.section), t.section);
+    el("office-names").replaceChildren(...[...offices.values()].sort((a, b) => a.localeCompare(b)).map(v => new Option(v)));
+}
+
+function findPerson(value) {
+    const v = value.trim().toUpperCase();
+    const people = data.people;
+    const exact = people.filter(p => personKey(p).toUpperCase() === v);
+    if (exact.length) return exact.find(p => !p.gone) || exact[0];
+    const loose = people.filter(p => p.name.toUpperCase() === v || personLabel(p).toUpperCase() === v);
+    return loose.length === 1 ? loose[0] : null;
+}
+
+function renderPanel(force = false) {
+    const panel = el("panel"), t = selected && ix.byId.get(selected);
+    document.body.classList.toggle("panel-open", Boolean(t));
+    if (!t) { panel.hidden = true; panelFor = null; return; }
+    panel.hidden = false;
+    const typing = panel.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
+    if (!force && panelFor === t.id && (panelSeen === t.updated_at || typing)) { renderWarnings(t); return; }
+    panelFor = t.id;
+    panelSeen = t.updated_at;
+    panel.replaceChildren();
+
+    const head = node("div", undefined, "panel-head");
+    head.append(node("h2", "Position"), button("×", "close", () => select(null)));
+    const up = ix.byId.get(t.parent), reports = node("div", undefined, "reports"), line = node("div");
+    line.append(document.createTextNode("Reports to "), node("strong", up ? tileLabel(up) : "nobody (top level)"));
+    const rb = node("div", undefined, "controls");
+    rb.append(button("Change", "", () => {
+        picking = true;
+        document.body.classList.add("picking");
+        say("Click the tile this position reports to. Press Esc to cancel.");
+    }));
+    if (up) rb.append(button("Make top level", "", () => moveTile(t.id, null)));
+    reports.append(line, rb);
+
+    const field = (label, key, opts = {}) => {
+        const w = node("label", undefined, "field"), input = node(opts.area ? "textarea" : "input");
+        input.name = key;
+        input.value = t[key];
+        if (opts.list) input.setAttribute("list", opts.list);
+        if (opts.area) input.rows = 5;
+        input.onchange = () => {
+            let v = opts.area ? input.value.replace(/\s+$/, "") : input.value.trim();
+            if (key === "afsc") v = cleanAfsc(v);
+            if (key === "grade") v = cleanGrade(v);
+            if (key === "number") v = formatPos(v);
+            saveFields(t.id, {[key]: v});
+        };
+        w.append(node("span", label), input);
+        return w;
+    };
+    const fields = node("div", undefined, "fields"), pair = node("div", undefined, "pair");
+    pair.append(field("AFSC", "afsc"), field("Grade", "grade"));
+    const who = node("label", undefined, "field"), wrap = node("div", undefined, "with-button"), inc = node("input");
+    const p = personOf(t);
+    inc.name = "person";
+    inc.value = p ? personKey(p) : "";
+    inc.placeholder = "Vacant: type to pick a name";
+    inc.setAttribute("list", "people-names");
+    inc.onchange = () => {
+        const v = inc.value.trim();
+        if (!v) return saveFields(t.id, {person: null});
+        const found = findPerson(v);
+        if (!found) {
+            say("Pick a name from the list. To add someone who isn't on the roster, use + Add person in the People tab.");
+            inc.value = p ? personKey(p) : "";
+            return;
+        }
+        assignFlow(t.id, found);
+    };
+    wrap.append(inc, button("Vacate", "", () => saveFields(t.id, {person: null})));
+    who.append(node("span", "Incumbent"), wrap);
+    const unf = node("label", undefined, "check"), cb = node("input");
+    cb.type = "checkbox";
+    cb.checked = t.unfunded;
+    cb.onchange = () => saveFields(t.id, {unfunded: cb.checked});
+    unf.append(cb, document.createTextNode("Unfunded"));
+    fields.append(field("Position number", "number", {list: "pos-numbers"}), pair, field("Duty title", "title"),
+        field("Office symbol or section", "section", {list: "office-names"}), who, unf, field("Billet description", "description", {area: true}));
+
+    const warnings = node("div");
+    warnings.id = "warnings";
+    const info = node("div");
+    info.id = "person-info";
+    const actions = node("div", undefined, "controls panel-actions");
+    actions.append(
+        button("Add a position under this", "primary", () => addTile(t.id)),
+        button("Show only this branch", "", () => { focus = t.id; render(); centerChart(); }),
+        button("Move earlier", "", () => reorder(t.id, -1)),
+        button("Move later", "", () => reorder(t.id, 1)),
+        button("Remove from chart", "danger", () => deleteFlow(t)));
+    panel.append(head, reports, fields, warnings, info, actions);
+    renderWarnings(t);
+}
+
+function renderWarnings(t) {
+    const box = el("warnings"), info = el("person-info");
+    if (!box) return;
+    box.replaceChildren();
+    const add = (message, tiles = [], cls = "") => {
+        const w = node("div", undefined, "warn " + cls);
+        w.append(node("span", message));
+        for (const o of tiles) w.append(button(tileLabel(o), "link", () => reveal(o.id)));
+        box.append(w);
+    };
+    const p = personOf(t);
+    if (t.number) {
+        const same = ix.tiles.filter(o => o.id !== t.id && numKey(o.number) === numKey(t.number));
+        if (same.length) add(`Position number ${t.number} is also on:`, same);
+        if (data.positions.length) {
+            const recs = ix.positions.get(numKey(t.number));
+            if (!recs) add("This number isn't in the imported position list.");
+            else if (recs.every(r => r.gone)) add("This number wasn't in the latest position list import.");
+            else if (recs.length === 1 && recs[0].unfunded !== t.unfunded) add(`The position list has this as ${recs[0].unfunded ? "unfunded" : "funded"}.`);
+        }
+    }
+    if (p) {
+        const others = (ix.placed.get(p.id) || []).filter(o => o.id !== t.id);
+        if (others.length) add(`${personLabel(p)} is also on:`, others);
+        if (p.gone) add(`${personLabel(p)} wasn't in the latest roster import.`);
+        if (afscMismatch(p.afsc, t.afsc)) add(`Incumbent's AFSC ${p.afsc} doesn't match this billet's ${t.afsc}.`);
+    }
+    if (ix.before) {
+        const b = ix.before.get(t.id);
+        if (!b) add("New in the proposed chart.", [], "info");
+        else if (b.person !== t.person) {
+            const was = b.person ? ix.people.get(b.person) : null;
+            add(`In the current chart: ${was ? personLabel(was) : "vacant"}.`, [], "info");
+        }
+    }
+    info.replaceChildren();
+    if (p) {
+        const dl = node("dl");
+        const pairs = [["Grade", p.grade], ["AFSC", p.afsc], ...Object.entries(p.extra)];
+        for (const [k, v] of pairs) if (v) dl.append(node("dt", k), node("dd", v));
+        if (p.projected) dl.prepend(node("dt", "Projected"), node("dd", [p.projected === "gain" ? "Gain" : "Loss", showDate(p.projected_date), p.projected_note, p.projected_from === "rnltd" ? "from the RNLTD import" : ""].filter(Boolean).join(" · ")));
+        info.append(node("div", `About ${personLabel(p)}${p.manual ? " (added by hand)" : ""}`), dl,
+            button(p.projected ? "Change gain/loss…" : "Mark projected gain or loss…", "", () => personDialog(p.id)));
+    }
+}
+
+function render() {
+    if (view === "proposed" && !data?.proposed) view = "current";
+    index();
+    document.body.classList.toggle("proposed", view === "proposed");
+    document.body.classList.toggle("picking", picking);
+    el("plan-current").setAttribute("aria-pressed", view === "current");
+    el("plan-proposed").setAttribute("aria-pressed", view === "proposed");
+    el("moves").hidden = !data?.proposed;
+    if (selected && !ix.byId.has(selected)) selected = null;
+    renderFile();
+    renderIssues();
+    renderCrumbs();
+    renderTree();
+    renderLists();
+    renderPanel();
+}
+
+// Selecting doesn't redraw the chart, so a double-click lands on the same tile.
+function select(id) {
+    selected = id;
+    picking = false;
+    document.body.classList.remove("picking");
+    for (const t of document.querySelectorAll(".tile.selected")) t.classList.remove("selected");
+    if (id) for (const t of document.querySelectorAll(`.tile[data-id="${CSS.escape(id)}"]`)) t.classList.add("selected");
+    renderPanel();
+    // If the tile is now behind where the panel opened, scroll just enough to show it.
+    const tile = id && document.querySelector(`.tile.selected`), chart = el("chart");
+    if (tile) {
+        const over = tile.getBoundingClientRect().right + 16 - chart.getBoundingClientRect().right;
+        if (over > 0) chart.scrollLeft += over;
+    }
+}
+
+function centerChart() {
+    const chart = el("chart");
+    chart.scrollTop = 0;
+    chart.scrollLeft = (chart.scrollWidth - chart.clientWidth) / 2;
+}
+
+// Opens the branches above a tile, selects it and scrolls to it.
+function reveal(id) {
+    if (!ix.byId.has(id)) return;
+    const chain = ancestors(id);
+    if (focus && focus !== id && !chain.some(a => a.id === focus)) focus = null;
+    const from = focus ? chain.findIndex(a => a.id === focus) : 0;
+    for (const a of chain.slice(Math.max(from, 0))) { expanded.add(a.id); collapsed.delete(a.id); }
+    selected = id;
+    render();
+    const tile = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
+    if (!tile) return;
+    tile.scrollIntoView({block: "center", inline: "center", behavior: "smooth"});
+    tile.classList.add("flash");
+    setTimeout(() => tile.classList.remove("flash"), 1500);
+}
+
+function renderFound() {
+    const box = el("found"), q = el("find").value.trim().toLowerCase();
+    box.replaceChildren();
+    if (!q || !ix) { box.hidden = true; return; }
+    const terms = q.split(/\s+/);
+    const hits = ix.tiles.filter(t => {
+        const p = personOf(t);
+        const hay = [t.number, t.afsc, t.grade, t.title, t.section, p?.name, p?.grade, p?.afsc].join(" ").toLowerCase();
+        return terms.every(w => hay.includes(w));
+    });
+    if (!hits.length) box.append(node("div", "No tiles match.", "none"));
+    for (const t of hits.slice(0, 25)) {
+        const b = button(tileLabel(t), "hit", () => { box.hidden = true; reveal(t.id); });
+        b.onmousedown = event => event.preventDefault();  // Keep the search box focused until the click lands.
+        box.append(b);
+    }
+    if (hits.length > 25) box.append(node("div", `${hits.length - 25} more. Type more to narrow it.`, "none"));
+    box.hidden = false;
+}
+
+/* ---------- Dragging ----------
+   Tiles onto tiles change who reports to whom. People onto tiles fill them. Positions onto
+   tiles fill an empty one or add underneath. */
+
+let marked = null;
+const mark = target => { if (marked !== target) { marked?.classList.remove("drop-on"); marked = target; target?.classList.add("drop-on"); } };
+
+function dropTarget(event) {
+    if (!dragging) return null;
+    const tile = event.target.closest?.(".tile");
+    if (tile) return dragging.kind === "tile" && tile.dataset.id === dragging.id ? null : {tile: tile.dataset.id, el: tile};
+    const top = event.target.closest?.('[data-drop="top"]');
+    if (top && dragging.kind === "tile") return {top: true, el: top};
+    const chart = event.target.closest?.("#chart");
+    if (chart && (dragging.kind === "position" || dragging.kind === "person")) return {top: true, el: chart};
+    return null;
+}
+
+document.addEventListener("dragstart", event => {
+    const tile = event.target.closest?.(".tile"), row = event.target.closest?.(".row");
+    if (tile) dragging = {kind: "tile", id: tile.dataset.id};
+    else if (row) dragging = {kind: row.dataset.kind, id: row.dataset.id};
+    else return;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", "");
+});
+document.addEventListener("dragend", () => { dragging = null; mark(null); });
+document.addEventListener("dragover", event => {
+    if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); return; }  // Otherwise the browser opens the file.
+    const target = dropTarget(event);
+    mark(target?.el || null);
+    if (!target) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+});
+document.addEventListener("drop", async event => {
+    if (event.dataTransfer.files.length) {
+        event.preventDefault();
+        importFile(event.dataTransfer.files[0]);
+        return;
+    }
+    const target = dropTarget(event), d = dragging;
+    mark(null);
+    dragging = null;
+    if (!target || !d) return;
+    event.preventDefault();
+    if (d.kind === "tile") return moveTile(d.id, target.top ? null : target.tile);
+    if (d.kind === "person") {
+        const p = ix.people.get(d.id);
+        if (p) return personDrop(target, p);
+    }
+    if (d.kind === "position") {
+        const pos = data.positions.find(x => x.id === d.id);
+        if (!pos) return;
+        if (target.top) return addTile(null, fromPosition(pos), pos);
+        const t = ix.byId.get(target.tile);
+        if (!t.number) return fillFromPosition(t.id, pos);
+        return addTile(t.id, fromPosition(pos), pos);
+    }
+});
+
+/* ---------- Start ---------- */
+
+el("theme").onclick = () => {
+    setTheme(theme === "light" ? "dark" : "light");
+    try { localStorage.setItem("org-chart-theme", theme); } catch { /* Lasts for this page only. */ }
+};
+el("offices").onchange = event => {
+    document.body.classList.toggle("no-offices", !event.target.checked);
+    try { localStorage.setItem("org-chart-offices", event.target.checked ? "on" : "off"); } catch { /* Lasts for this page only. */ }
+};
+try {
+    if (localStorage.getItem("org-chart-offices") === "off") { el("offices").checked = false; document.body.classList.add("no-offices"); }
+} catch { /* Storage is off: show offices. */ }
+el("plan-current").onclick = () => showPlan("current");
+el("plan-proposed").onclick = () => showPlan("proposed");
+el("moves").onclick = showMoves;
+el("depth").onchange = event => { depth = Number(event.target.value); expanded.clear(); collapsed.clear(); render(); };
+/* Zoom: the list's steps, or the mouse wheel over the chart, which keeps the spot under the pointer in place. */
+const ZOOMS = [0.5, 0.6, 0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+el("zoom").replaceChildren(...ZOOMS.map(z => new Option(`${Math.round(z * 100)}%`, String(z), false, z === 1)));
+function setZoom(z, at) {
+    const chart = el("chart"), tree = el("tree"), anchor = tree.firstElementChild;
+    const box = chart.getBoundingClientRect();
+    const x = at ? at.x : box.left + chart.clientWidth / 2, y = at ? at.y : box.top + chart.clientHeight / 2;
+    const before = anchor?.getBoundingClientRect();
+    tree.style.zoom = z;
+    el("zoom").value = String(z);
+    if (!before || !before.width || !before.height) return;
+    const after = anchor.getBoundingClientRect();
+    chart.scrollLeft += after.left + (x - before.left) * after.width / before.width - x;
+    chart.scrollTop += after.top + (y - before.top) * after.height / before.height - y;
+}
+el("zoom").onchange = event => setZoom(Number(event.target.value));
+// A mouse notch is about 100; trackpads and pinches send many small steps, so they add up first.
+let wheelSum = 0, wheelAt = 0;
+el("chart").addEventListener("wheel", event => {
+    event.preventDefault();
+    if (event.timeStamp - wheelAt > 250) wheelSum = 0;
+    wheelAt = event.timeStamp;
+    wheelSum += event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
+    if (Math.abs(wheelSum) < 40) return;
+    const now = ZOOMS.indexOf(Number(el("zoom").value)), next = Math.min(ZOOMS.length - 1, Math.max(0, now + (wheelSum < 0 ? 1 : -1)));
+    wheelSum = 0;
+    if (next !== now) setZoom(ZOOMS[next], {x: event.clientX, y: event.clientY});
+}, {passive: false});
+el("import").onclick = startImport;
+el("import-file").onchange = event => { const file = event.target.files[0]; if (file) importFile(file); };
+el("export").onclick = exportFlow;
+// A chart too wide for one readable page prints as an overview (the top positions and the ones right
+// under them) and then a page for each of those that has positions under it.
+const PAGE_W = 980, PAGE_H = 690;  // CSS pixels left on a landscape letter page after 10 mm margins and a heading
+el("print").onclick = async () => {
+    const tree = el("tree"), forest = tree.firstElementChild;
+    if (!forest) return window.print();
+    const zoom = tree.style.zoom || "1";
+    tree.style.zoom = 1;
+    const tooBig = forest.scrollWidth * 0.75 > PAGE_W || forest.scrollHeight * 0.75 > PAGE_H;
+    const tops = forest.classList.contains("branch") ? [forest] : [...forest.children];
+    const parts = tops.flatMap(b => [...(b.querySelector(":scope > .kids")?.children || [])].filter(k => k.querySelector(":scope > .kids, :scope > .stack")));
+    tree.style.zoom = zoom;
+    if (!tooBig || !parts.length) return window.print();
+    const how = await choose("The chart is too wide to read on one page.", [
+        ["pages", `Overview, then a page for each of ${parts.length} sections`, "primary"], ["one", "Everything on one page (small)"]]);
+    if (!how) return;
+    if (how === "one") return window.print();
+    const box = el("print-pages");
+    box.replaceChildren();
+    box.className = "measuring";
+    const page = (title, content, cls = "") => {
+        const p = node("div", undefined, "print-page"), f = node("div", undefined, "forest" + cls);
+        f.append(...content);
+        p.append(node("h2", title), f);
+        box.append(p);
+        return f;
+    };
+    // Overview: each top position over a grid (up to 6 across) of the positions right under it.
+    const card = b => {
+        const c = b.firstElementChild.cloneNode(true), tile = c.classList.contains("tile") ? c : c.querySelector(".tile");
+        tile.querySelectorAll(".more").forEach(m => m.remove());
+        const n = stats(tile.dataset.id).total;
+        if (n) tile.append(node("div", `${n} below`, "ov-below"));
+        return c;
+    };
+    // A position over the ones under it, wrapped onto rows. whole: each one with everything under it.
+    const wrapped = (b, whole) => {
+        const top = node("div", undefined, "ov-top"), under = [...(b.querySelector(":scope > .kids, :scope > .stack")?.children || [])];
+        top.append(whole ? b.firstElementChild.cloneNode(true) : card(b));
+        if (under.length) {
+            const grid = node("div", undefined, "ov-grid");
+            grid.append(...under.map(k => whole ? k.cloneNode(true) : card(k)));
+            top.append(grid);
+        }
+        return top;
+    };
+    const overview = tops.map(b => wrapped(b, false));
+    const label = b => { const t = ix.byId.get(b.querySelector(".tile")?.dataset.id); return t ? tileLabel(t) : ""; };
+    const fit = f => { f.style.zoom = 1; f.style.zoom = Math.min(1, PAGE_W / (f.scrollWidth + 4), PAGE_H / (f.scrollHeight + 10)); return Number(f.style.zoom); };
+    fit(page(focus ? label(tops[0]) : "Whole chart", overview, " wrapped"));
+    for (const k of parts) {
+        const up = k.parentElement.closest(".branch");
+        const f = page(`${label(up)}  ›  ${label(k)}`, [k.cloneNode(true)]);
+        // A wide section reads better with its branches wrapped onto rows than shrunk.
+        if (fit(f) < 0.8 && k.querySelector(":scope > .kids")) {
+            f.classList.add("wrapped");
+            f.replaceChildren(wrapped(k, true));
+            fit(f);
+        }
+    }
+    box.querySelectorAll(".more").forEach(m => { if (m.textContent === "−") m.remove(); });
+    box.className = "";
+    document.body.classList.add("paged");
+    window.print();
+};
+// Printing shrinks the chart to fit one landscape page (letter or A4, 10 mm margins), then puts the zoom back.
+// To print one branch larger, focus on it first.
+let zoomBeforePrint = null;
+window.addEventListener("beforeprint", () => {
+    if (document.body.classList.contains("paged")) return;
+    const tree = el("tree"), forest = tree.firstElementChild;
+    zoomBeforePrint = tree.style.zoom || "1";
+    tree.style.zoom = 1;
+    if (!forest) return;
+    tree.style.zoom = Math.min(1, PAGE_W / (forest.scrollWidth + 4), PAGE_H / (forest.scrollHeight + 10));
+});
+window.addEventListener("afterprint", () => {
+    document.body.classList.remove("paged");
+    el("print-pages").replaceChildren();
+    if (zoomBeforePrint !== null) el("tree").style.zoom = zoomBeforePrint;
+    zoomBeforePrint = null;
+});
+el("other-file").onclick = () => attempt(pickFolder);
+el("tab-people").onclick = () => { listTab = "people"; listFilter = "all"; renderLists(); };
+el("tab-positions").onclick = () => { listTab = "positions"; listFilter = "all"; renderLists(); };
+el("list-search").oninput = renderLists;
+// Clicking a name opens its gain/loss mark; dragging it still places it.
+el("list-rows").addEventListener("click", event => {
+    const r = event.target.closest('.row[data-kind="person"]');
+    if (r && !event.target.closest("button")) personDialog(r.dataset.id);
+});
+el("find").oninput = renderFound;
+el("find").onfocus = renderFound;
+el("find").onkeydown = event => {
+    if (event.key === "Enter") el("found").querySelector(".hit")?.click();
+    if (event.key === "Escape") { el("find").value = ""; renderFound(); }
+};
+el("find").onblur = () => { el("found").hidden = true; };
+
+el("list-rows").addEventListener("click", async event => {
+    const row = event.target.closest(".row");
+    if (!row || !data) return;
+    const sel = selected && ix.byId.get(selected);
+    if (row.dataset.kind === "person") {
+        const p = ix.people.get(row.dataset.id), on = ix.placed.get(p.id) || [];
+        if (on.length) return reveal(on[0].id);
+        if (sel && await ask(`Put ${personLabel(p)} in ${tileLabel(sel)}?`, "Put them there")) return assignFlow(sel.id, p);
+        if (!sel) say("Drag this person onto a tile, or select a tile first and click the name.");
+    } else {
+        const pos = data.positions.find(x => x.id === row.dataset.id);
+        const on = ix.tiles.find(t => numKey(t.number) === numKey(pos.number));
+        if (on) return reveal(on.id);
+        if (!sel) return say("Drag this position onto a tile, or select a tile first and click the number.");
+        const how = await choose(`Where should position ${pos.number} go?`, sel.number
+            ? [["under", `Add it under ${shortLabel(sel)}`, "primary"]]
+            : [["fill", `Fill ${shortLabel(sel)}`, "primary"], ["under", `Add it under ${shortLabel(sel)}`]]);
+        if (how === "fill") fillFromPosition(sel.id, pos);
+        if (how === "under") addTile(sel.id, fromPosition(pos));
+    }
+});
+
+const chart = el("chart");
+chart.addEventListener("click", event => {
+    const tile = event.target.closest(".tile");
+    if (!tile || event.target.closest(".more")) return;
+    const id = tile.dataset.id;
+    if (picking) {
+        picking = false;
+        if (id !== selected) moveTile(selected, id); else select(selected);
+        return;
+    }
+    if (id !== selected) select(id);
+});
+chart.addEventListener("dblclick", event => {
+    const tile = event.target.closest(".tile");
+    if (!tile || event.target.closest(".more")) return;
+    focus = tile.dataset.id;
+    selected = focus;
+    render();
+    centerChart();
+});
+chart.addEventListener("keydown", event => {
+    const tile = event.target.closest(".tile");
+    if (tile && event.key === "Enter") select(tile.dataset.id);
+});
+// Drag the open space to move around a large chart; a click there closes the panel.
+let pan = null;
+chart.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || event.target.closest(".tile, button, input, a")) return;
+    pan = {x: event.clientX, y: event.clientY, left: chart.scrollLeft, top: chart.scrollTop, moved: false};
+    chart.setPointerCapture(event.pointerId);
+});
+chart.addEventListener("pointermove", event => {
+    if (!pan) return;
+    const dx = event.clientX - pan.x, dy = event.clientY - pan.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) { pan.moved = true; chart.classList.add("panning"); }
+    chart.scrollLeft = pan.left - dx;
+    chart.scrollTop = pan.top - dy;
+});
+const endPan = () => {
+    if (pan && !pan.moved && !picking) select(null);
+    pan = null;
+    chart.classList.remove("panning");
+};
+chart.addEventListener("pointerup", endPan);
+chart.addEventListener("pointercancel", endPan);
+
+document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || document.querySelector("dialog")) return;
+    if (picking) { picking = false; document.body.classList.remove("picking"); say(""); }
+    else if (!event.target.matches("input, textarea")) select(null);
+});
+
+// Picks up changes OneDrive brought in from another computer.
+async function refresh() {
+    if (document.hidden || document.querySelector("dialog") || dragging) return;
+    try {
+        if (handle) {
+            await queue;
+            const read = await readFrom(handle);
+            data = read.data;
+            size = read.size;
+        } else {
+            const neighbor = await loadNeighbor();
+            if (handle) return;
+            if (neighbor.data) data = neighbor.data;
+        }
+        if (!document.querySelector("dialog")) render();
+    } catch (error) { say(error.message); }
+}
+window.addEventListener("focus", refresh);
+document.addEventListener("visibilitychange", refresh);
+window.addEventListener("beforeunload", event => { if (pending) event.preventDefault(); });
+
+(async () => {
+    const [neighbor, file] = await Promise.all([loadNeighbor(), canSave ? recall() : null]);
+    data = neighbor.data || null;
+    remembered = file || null;
+    if (neighbor.error) say(neighbor.error);
+    render();
+    centerChart();
+    // Edge may still allow saving from last time; then there is nothing to click.
+    if (file && await file.queryPermission({mode: "readwrite"}).catch(() => "") === "granted") await attempt(reconnect);
+})();
+</script>
+</body>
+</html>
