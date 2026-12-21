@@ -131,16 +131,19 @@ body.panel-open #tree { min-width: calc(100% + var(--panel-width)); }
 .forest { display: flex; gap: 36px; align-items: flex-start; }
 .branch { display: flex; flex-direction: column; align-items: center; }
 .kids { display: flex; justify-content: center; padding-top: 22px; position: relative; }
-.kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
+.kids::before { content: ""; position: absolute; top: 0; left: var(--mid, 50%); height: 22px; border-left: 1px solid var(--conn); }
 .kids > :is(.branch, .pile) { position: relative; padding: 22px 6px 0; }
-.kids > :is(.branch, .pile)::before, .kids > :is(.branch, .pile)::after {
-    content: ""; position: absolute; top: 0; width: 50%; height: 22px; border-top: 1px solid var(--conn);
-}
-.kids > .branch::before { right: 50%; }
-.kids > .branch::after { left: 50%; border-left: 1px solid var(--conn); }
-.kids > :is(.branch, .pile):first-child::before, .kids > .branch:last-child::after { border-top: 0; }
-/* Positions with no one under them, beside ones that have a team, share one column at the start of the row. */
-.kids > .pile::after { left: 13px; width: calc(100% - 13px); }
+/* Packed branches' boxes overlap their neighbours, so only what is drawn takes the pointer. */
+#tree :is(.branch, .kids, .pile, .stack, .leaf, .head) { pointer-events: none; }
+#tree :is(.tile, .office-label) { pointer-events: auto; }
+/* Each child's line drops from the row's line to its tile. Packed boxes overlap, so the row's line is drawn once,
+   from the first drop to the last, where packTree measures them. */
+/* packTree sets these on one row or branch; the ones inside it start fresh. */
+.kids > * { --line-left: 0px; --line-width: 0px; --mid: 50%; --drop: 50%; }
+.kids > .branch::after { content: ""; position: absolute; top: 0; left: var(--drop, 50%); height: 22px; border-left: 1px solid var(--conn); }
+.kids::after { content: ""; position: absolute; top: 22px; left: var(--line-left, 0); width: var(--line-width, 0); border-top: 1px solid var(--conn); }
+/* Positions with no one under them, beside ones that have a team, share one column at the start of the row;
+   its first tile's line reaches up to the row's line. */
 .pile > .stack { padding: 0 0 0 14px; }
 .pile > .stack > .leaf:first-child::after { top: -22px; height: calc(100% + 30px); }
 .pile > .stack > .leaf:first-child:last-child::after { height: calc(50% + 22px); }
@@ -296,6 +299,8 @@ table.preview, table.moves { border-collapse: collapse; width: 100%; font-size: 
 .ov-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 12px; max-width: 1150px;
     margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--conn); position: relative; }
 .ov-grid > .leaf::before, .ov-grid > .leaf::after { display: none; }
+.ov-grid > * { margin-left: 0 !important; margin-right: 0 !important; }
+.print-page :is(.ov-top, .ov-grid) > :is(.tile, .head), .drag-image .tile { translate: none !important; }
 .ov-grid::before { content: ""; position: absolute; top: -23px; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
 .ov-below { font-size: 10px; color: var(--muted); padding: 0 6px 4px; }
 @media print {
@@ -2292,6 +2297,84 @@ function renderTree() {
         for (const r of ix.roots) forest.append(branch(r, 0));
         tree.append(forest);
     }
+    packTree();
+}
+
+// Each branch takes a box as wide as its widest level, so a small branch beside a wide one leaves empty space
+// above the wide one's lower levels. This slides each branch left, over that space, until something of it
+// (a tile, an office name or a connecting line) would come within PACK_GAP of the branches already to its left.
+// Rows are packed from the deepest up, so each branch already has its final shape when its own row is packed.
+const PACK_GAP = 16, PACK_V = 6;
+function packTree() {
+    const tree = el("tree");
+    const rows = [...tree.querySelectorAll(".kids")];
+    for (const r of rows) {
+        r.removeAttribute("style");
+        r.parentElement.firstElementChild.style.translate = "";
+        r.parentElement.style.removeProperty("--drop");
+        for (const k of r.children) { k.style.marginLeft = ""; k.style.marginRight = ""; }
+    }
+    const anyTile = tree.querySelector(".tile");
+    if (!anyTile || rows.length === 0) return;
+    const scale = anyTile.getBoundingClientRect().width / anyTile.offsetWidth || 1;
+    const depth = e => { let n = 0; for (let p = e.parentElement; p && p !== tree; p = p.parentElement) if (p.classList.contains("kids")) n++; return n; };
+    rows.sort((a, b) => depth(b) - depth(a));
+    const box = r => ({left: r.left, right: r.right, top: r.top, bottom: r.bottom});
+    // Where a child's line comes down from its row: the middle of its tile, or a shared column's line.
+    const drop = k => {
+        if (k.classList.contains("pile")) return k.getBoundingClientRect().left + 13 * scale;
+        const t = k.querySelector(".tile").getBoundingClientRect();
+        return t.left + t.width / 2;
+    };
+    // Everything a branch draws: tiles, office names, the line along each row under it, and each column's line.
+    const solids = e => {
+        // Hidden office names measure as empty boxes at the corner of the page; leave them out.
+        const out = [...e.querySelectorAll(".tile, .office-label")].map(x => x.getBoundingClientRect()).filter(r => r.width && r.height).map(box);
+        for (const row of e.querySelectorAll(".kids")) {
+            const kids = [...row.children], y = row.getBoundingClientRect().top + 22 * scale;
+            if (kids.length > 1) out.push({left: drop(kids[0]), right: drop(kids.at(-1)), top: y, bottom: y + scale});
+        }
+        for (const leaf of e.querySelectorAll(".leaf")) {
+            const r = leaf.getBoundingClientRect();
+            out.push({left: r.left - 8 * scale, right: r.left, top: r.top - 20 * scale, bottom: r.bottom});
+        }
+        return out;
+    };
+    const gap = PACK_GAP * scale, v = PACK_V * scale;
+    for (const row of rows) {
+        const kids = [...row.children];
+        if (kids.length > 1) {
+            const shapes = kids.map(solids), boxes = kids.map(k => k.getBoundingClientRect()), shift = [0];
+            const placed = shapes[0].slice();
+            let moved = 0;
+            for (let i = 1; i < kids.length; i++) {
+                let room = Infinity;
+                for (const n of shapes[i]) for (const p of placed) {
+                    if (n.top < p.bottom + v && p.top < n.bottom + v) room = Math.min(room, n.left - moved - p.right - gap);
+                }
+                moved += room === Infinity ? 0 : Math.max(0, room);
+                shift.push(moved);
+                for (const n of shapes[i]) placed.push({...n, left: n.left - moved, right: n.right - moved});
+            }
+            kids.forEach((k, i) => { const d = shift[i] - (shift[i - 1] || 0); if (d > 0.5) k.style.marginLeft = -(d / scale) + "px"; });
+            // A branch slid left can reach out past the first one, or an earlier one past the last; the row widens to hold them,
+            // or what sticks out would land where the chart can't scroll.
+            const lefts = boxes.map((b, i) => b.left - shift[i]), rights = boxes.map((b, i) => b.right - shift[i]);
+            const outLeft = lefts[0] - Math.min(...lefts), outRight = Math.max(...rights) - rights.at(-1);
+            if (outLeft > 0.5) kids[0].style.marginLeft = outLeft / scale + "px";
+            if (outRight > 0.5) kids.at(-1).style.marginRight = outRight / scale + "px";
+        }
+        // The supervisor sits over the middle of the lines down to their people, and the row's line runs between them.
+        const r = row.getBoundingClientRect(), a = drop(kids[0]), b = drop(kids.at(-1));
+        const dx = ((a + b) / 2 - (r.left + r.width / 2)) / scale, up = row.parentElement;
+        if (Math.abs(dx) > 0.5) {
+            up.firstElementChild.style.translate = dx + "px";
+            up.style.setProperty("--drop", `calc(50% + ${dx}px)`);
+            row.style.setProperty("--mid", `calc(50% + ${dx}px)`);
+        }
+        row.style.setProperty("--line-left", (a - r.left) / scale + "px");
+        row.style.setProperty("--line-width", (b - a) / scale + "px");
+    }
 }
 
 const FILTERS = {
@@ -2753,6 +2836,7 @@ el("theme").onclick = () => {
 };
 el("offices").onchange = event => {
     document.body.classList.toggle("no-offices", !event.target.checked);
+    packTree();
     try { localStorage.setItem("org-chart-offices", event.target.checked ? "on" : "off"); } catch { /* Lasts for this page only. */ }
 };
 try {
