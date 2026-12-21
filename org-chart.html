@@ -132,13 +132,18 @@ body.panel-open #tree { min-width: calc(100% + var(--panel-width)); }
 .branch { display: flex; flex-direction: column; align-items: center; }
 .kids { display: flex; justify-content: center; padding-top: 22px; position: relative; }
 .kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
-.kids > .branch { position: relative; padding: 22px 6px 0; }
-.kids > .branch::before, .kids > .branch::after {
+.kids > :is(.branch, .pile) { position: relative; padding: 22px 6px 0; }
+.kids > :is(.branch, .pile)::before, .kids > :is(.branch, .pile)::after {
     content: ""; position: absolute; top: 0; width: 50%; height: 22px; border-top: 1px solid var(--conn);
 }
 .kids > .branch::before { right: 50%; }
 .kids > .branch::after { left: 50%; border-left: 1px solid var(--conn); }
-.kids > .branch:first-child::before, .kids > .branch:last-child::after { border-top: 0; }
+.kids > :is(.branch, .pile):first-child::before, .kids > .branch:last-child::after { border-top: 0; }
+/* Positions with no one under them, beside ones that have a team, share one column at the start of the row. */
+.kids > .pile::after { left: 13px; width: calc(100% - 13px); }
+.pile > .stack { padding: 0 0 0 14px; }
+.pile > .stack > .leaf:first-child::after { top: -22px; height: calc(100% + 30px); }
+.pile > .stack > .leaf:first-child:last-child::after { height: calc(50% + 22px); }
 /* When every child is a leaf they stack in a column, so wide sections stay narrow. */
 .branch.stacked { align-items: flex-start; }
 .branch.stacked > .tile, .branch.stacked > .head { margin: 0 14px; }
@@ -150,6 +155,13 @@ body.panel-open #tree { min-width: calc(100% + var(--panel-width)); }
 .leaf:first-child::after { top: -20px; height: calc(100% + 28px); }
 .leaf:last-child::after { height: 50%; }
 .leaf:first-child:last-child::after { height: calc(50% + 20px); }
+/* A column that holds whole branches: each line meets its tile near the top, since a leaf can be tall. */
+.leaf > .branch { align-items: flex-start; }
+.leaf > .branch.stacked > .tile, .leaf > .branch.stacked > .head { margin: 0; }
+.leaf > .branch > .head { align-items: flex-start; }
+.stack.deep > .leaf::before { top: 30px; }
+.stack.deep > .leaf:last-child::after { height: 30px; }
+.stack.deep > .leaf:first-child:last-child::after { height: 50px; }
 
 /* Where an office starts, a small box with its name sits on the line just above that tile. */
 .head { display: flex; flex-direction: column; align-items: center; }
@@ -163,6 +175,9 @@ body.panel-open #tree { min-width: calc(100% + var(--panel-width)); }
 body:not(.no-offices) .leaf.labeled::before { top: calc(50% + 11px); }
 body:not(.no-offices) .leaf.labeled:last-child::after { height: calc(50% + 11px); }
 body:not(.no-offices) .leaf.labeled:first-child:last-child::after { height: calc(50% + 31px); }
+body:not(.no-offices) .stack.deep > .leaf.labeled::before { top: 52px; }
+body:not(.no-offices) .stack.deep > .leaf.labeled:last-child::after { height: 52px; }
+body:not(.no-offices) .stack.deep > .leaf.labeled:first-child:last-child::after { height: 72px; }
 body.no-offices .office-label, body.no-offices .head > .tile::before { display: none; }
 
 .tile {
@@ -280,6 +295,7 @@ table.preview, table.moves { border-collapse: collapse; width: 100%; font-size: 
 .ov-top { display: flex; flex-direction: column; align-items: center; }
 .ov-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 12px; max-width: 1150px;
     margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--conn); position: relative; }
+.ov-grid > .leaf::before, .ov-grid > .leaf::after { display: none; }
 .ov-grid::before { content: ""; position: absolute; top: -23px; left: 50%; height: 22px; border-left: 1px solid var(--conn); }
 .ov-below { font-size: 10px; color: var(--muted); padding: 0 6px 4px; }
 @media print {
@@ -460,12 +476,16 @@ function strings(o) {
     return out;
 }
 
+// How a supervisor's team is laid out: "" lets the page decide, "row" spreads it across,
+// "column" stacks the whole branch below as an indented list.
+const LAYOUTS = ["", "row", "column"];
+
 function cleanTiles(raw) {
     const tiles = list(raw).filter(t => typeof t?.id === "string").map(t => ({
         id: t.id, parent: typeof t.parent === "string" ? t.parent : null, order: Number(t.order) || 0,
         number: formatPos(t.number), afsc: text(t.afsc), grade: text(t.grade), title: text(t.title), section: text(t.section),
         person: typeof t.person === "string" ? t.person : null, description: String(t.description ?? ""),
-        unfunded: Boolean(t.unfunded), updated_at: text(t.updated_at)
+        unfunded: Boolean(t.unfunded), ...(LAYOUTS.includes(t.layout) ? {layout: t.layout} : {}), updated_at: text(t.updated_at)
     }));
     const byId = new Map(tiles.map(t => [t.id, t]));
     for (const t of tiles) if (t.parent && !byId.has(t.parent)) t.parent = null;
@@ -2208,7 +2228,8 @@ function officeHead(t, tile) {
     return head;
 }
 
-function branch(t, level, above = officeAbove(t)) {
+// col: an ancestor set its team to a column, so everything below it stacks too.
+function branch(t, level, above = officeAbove(t), col = false) {
     const b = node("div", undefined, "branch"), kids = kidsOf(t.id), tile = tileEl(t);
     const mine = officeKey(t.section) || above;
     b.append(startsOffice(t, above) ? officeHead(t, tile) : tile);
@@ -2223,18 +2244,29 @@ function branch(t, level, above = officeAbove(t)) {
     more.title = open ? "Hide the positions under this one" : "Show the positions under this one";
     tile.append(more);
     if (!open) return b;
-    if (kids.length > 1 && kids.every(k => !kidsOf(k.id).length)) {
-        b.classList.add("stacked");
-        const stack = node("div", undefined, "stack");
-        for (const k of kids) {
-            const leaf = node("div", undefined, "leaf"), kt = tileEl(k);
-            if (startsOffice(k, mine)) { leaf.classList.add("labeled"); leaf.append(officeHead(k, kt)); } else leaf.append(kt);
+    col = col || t.layout === "column";
+    // A column of tiles. Under a column layout each leaf holds the whole branch below that position.
+    const column = list => {
+        const stack = node("div", undefined, "stack" + (col ? " deep" : ""));
+        for (const k of list) {
+            const leaf = node("div", undefined, "leaf");
+            if (startsOffice(k, mine)) leaf.classList.add("labeled");
+            if (col) leaf.append(branch(k, level + 1, mine, true));
+            else { const kt = tileEl(k); leaf.append(startsOffice(k, mine) ? officeHead(k, kt) : kt); }
             stack.append(leaf);
         }
-        b.append(stack);
+        return stack;
+    };
+    const alone = kids.filter(k => !kidsOf(k.id).length);
+    if (col || (t.layout !== "row" && kids.length > 1 && alone.length === kids.length)) {
+        b.classList.add("stacked");
+        b.append(column(kids));
     } else {
         const row = node("div", undefined, "kids");
-        for (const k of kids) row.append(branch(k, level + 1, mine));
+        // Left to the page, two or more positions with no one under them stack in one column at the start of the row.
+        const pile = t.layout !== "row" && alone.length > 1;
+        if (pile) { const p = node("div", undefined, "pile"); p.append(column(alone)); row.append(p); }
+        for (const k of kids) if (!pile || kidsOf(k.id).length) row.append(branch(k, level + 1, mine));
         b.append(row);
     }
     return b;
@@ -2430,6 +2462,26 @@ function renderPanel(force = false) {
     unf.append(cb, document.createTextNode("Unfunded"));
     fields.append(field("Position number", "number", {list: "pos-numbers"}), pair, field("Duty title", "title"),
         field("Office symbol or section", "section", {list: "office-names"}), who, unf, field("Billet description", "description", {area: true}));
+    if (ix.kids.get(t.id)?.length) {
+        let above = ix.byId.get(t.parent);
+        while (above && above.layout !== "column") above = ix.byId.get(above.parent);
+        const lay = node("label", undefined, "field");
+        if (above) {
+            lay.append(node("span", "Team layout"), node("div", `A column, set on ${tileLabel(above)}`, "note"));
+        } else {
+            const s = node("select");
+            s.name = "layout";
+            for (const [v, label] of [["", "Automatic"], ["row", "Spread across in a row"], ["column", "Column: stack everything below"]]) {
+                const o = node("option", label);
+                o.value = v;
+                s.append(o);
+            }
+            s.value = t.layout || "";
+            s.onchange = () => saveFields(t.id, {layout: s.value});
+            lay.append(node("span", "Team layout"), s);
+        }
+        fields.append(lay);
+    }
 
     const warnings = node("div");
     warnings.id = "warnings";
@@ -2751,7 +2803,7 @@ el("print").onclick = async () => {
     tree.style.zoom = 1;
     const tooBig = forest.scrollWidth * 0.75 > PAGE_W || forest.scrollHeight * 0.75 > PAGE_H;
     const tops = forest.classList.contains("branch") ? [forest] : [...forest.children];
-    const parts = tops.flatMap(b => [...(b.querySelector(":scope > .kids")?.children || [])].filter(k => k.querySelector(":scope > .kids, :scope > .stack")));
+    const parts = tops.flatMap(b => [...(b.querySelector(":scope > .kids")?.children || [])].filter(k => k.classList.contains("branch") && k.querySelector(":scope > .kids, :scope > .stack")));
     tree.style.zoom = zoom;
     if (!tooBig || !parts.length) return window.print();
     const how = await choose("The chart is too wide to read on one page.", [
@@ -2769,8 +2821,13 @@ el("print").onclick = async () => {
         return f;
     };
     // Overview: each top position over a grid (up to 6 across) of the positions right under it.
+    // The tile (or office name and tile) at the top of a branch or column entry.
+    const headOf = b => { let e = b.firstElementChild; while (e.classList.contains("branch")) e = e.firstElementChild; return e; };
+    // The positions right under a branch, with a shared column opened out.
+    const below = b => [...(b.querySelector(":scope > .kids, :scope > .stack")?.children || [])]
+        .flatMap(k => k.classList.contains("pile") ? [...k.querySelectorAll(":scope > .stack > .leaf")] : [k]);
     const card = b => {
-        const c = b.firstElementChild.cloneNode(true), tile = c.classList.contains("tile") ? c : c.querySelector(".tile");
+        const c = headOf(b).cloneNode(true), tile = c.classList.contains("tile") ? c : c.querySelector(".tile");
         tile.querySelectorAll(".more").forEach(m => m.remove());
         const n = stats(tile.dataset.id).total;
         if (n) tile.append(node("div", `${n} below`, "ov-below"));
@@ -2778,7 +2835,7 @@ el("print").onclick = async () => {
     };
     // A position over the ones under it, wrapped onto rows. whole: each one with everything under it.
     const wrapped = (b, whole) => {
-        const top = node("div", undefined, "ov-top"), under = [...(b.querySelector(":scope > .kids, :scope > .stack")?.children || [])];
+        const top = node("div", undefined, "ov-top"), under = below(b);
         top.append(whole ? b.firstElementChild.cloneNode(true) : card(b));
         if (under.length) {
             const grid = node("div", undefined, "ov-grid");
